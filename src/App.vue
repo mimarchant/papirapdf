@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { readDraft, writeDraft, deleteDraft } from "./draft";
+import { draftLabel, readDraft, writeDraft, deleteDraft } from "./draft";
 import { dragGroup, resizeImage } from "./geometry";
 import { artwork } from "./art";
 import Welcome from "./Welcome.vue";
@@ -45,7 +45,7 @@ import {
   PanelLeft,
   Square,
 } from "@lucide/vue";
-import { engine, measure } from "./engine";
+import { engine, measure, prepareEngine } from "./engine";
 import { useDocument } from "./document";
 import { storeToRefs } from "pinia";
 import { usePreview } from "./usePreview";
@@ -60,7 +60,6 @@ import {
   type Movable,
   type Rectangle,
   type TextMark,
-  type Session,
   type Source,
 } from "./model";
 import ExportDialog from "./ExportDialog.vue";
@@ -209,9 +208,11 @@ function center(): Point {
 }
 async function open(files: (File | "demo")[]) {
   if (!files.length || busy.value) return;
-  busy.value = "Abriendo PDF…";
+  busy.value = "Preparando el editor…";
   err.value = "";
   try {
+    await prepareEngine();
+    busy.value = "Abriendo PDF…";
     const add: Page[] = [],
       docs: Source[] = [];
     for (const f of files) {
@@ -667,7 +668,7 @@ const pending = ref("edit"),
   notification = ref(""),
   dark = ref(false);
 const autosave = ref(false),
-  draft = shallowRef<Session | null>(null);
+  draft = ref<string>();
 panel.value = !narrow.matches;
 let timer: ReturnType<typeof setTimeout>;
 function toast(text: string) {
@@ -797,7 +798,7 @@ async function storeSession() {
   };
   try {
     await writeDraft(value);
-    draft.value = value;
+    draft.value = value.title;
   } catch {
     autosave.value = false;
     fail("No se pudo guardar en este navegador. Descarga una copia.");
@@ -818,24 +819,37 @@ async function discard() {
   busy.value = "Borrando copia local…";
   try {
     await deleteDraft();
-    draft.value = null;
+    draft.value = undefined;
   } catch {
     fail("No se pudo eliminar el borrador.");
   } finally {
     busy.value = "";
   }
 }
-function resume() {
-  const saved = draft.value!;
-  sources.value = saved.sources;
-  pages.value = saved.pages;
-  index.value = saved.index;
-  title.value = saved.title;
-  autosave.value = true;
+async function resume() {
+  if (!draft.value || busy.value) return;
+  busy.value = "Preparando el editor…";
+  err.value = "";
+  try {
+    const [saved] = await Promise.all([readDraft(), prepareEngine()]);
+    if (!saved) {
+      draft.value = undefined;
+      throw Error("El borrador ya no está disponible en este navegador.");
+    }
+    sources.value = saved.sources;
+    pages.value = saved.pages;
+    index.value = saved.index;
+    title.value = saved.title;
+    autosave.value = true;
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy.value = "";
+  }
 }
 watch(pages, storeSession);
-readDraft()
-  .then((d) => (draft.value = d ?? null))
+draftLabel()
+  .then((d) => (draft.value = d))
   .catch(() => {});
 watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
 </script>
@@ -907,12 +921,12 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
   </header>
   <div class="notice" v-if="notification" role="status">{{ notification }}</div>
   <div v-if="err" role="alert">
-    {{ err }}<button @click="err = ''"><X /></button>
+    {{ err }}<button @click="err = ''" aria-label="Cerrar aviso"><X /></button>
   </div>
-  <div v-if="busy" class="busy">{{ busy }}</div>
+  <div v-if="busy" class="busy" role="status">{{ busy }}</div>
   <Welcome
     v-if="!page"
-    :draft="draft?.title"
+    :draft="draft"
     @discard="discard"
     @resume="resume"
     @demo="demoClick"
