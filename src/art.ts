@@ -7,9 +7,9 @@ export async function artwork() {
   const canvas = document.createElement("canvas");
   canvas.width = 1440;
   canvas.height = 630;
-  canvas.getContext("2d").drawImage(img, 0, 0, 1440, 630);
-  const blob = await new Promise((resolve) =>
+  canvas.getContext("2d")!.drawImage(img, 0, 0, 1440, 630);
+  const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", 0.91),
   );
-  return new Uint8Array(await blob.arrayBuffer());
+  return new Uint8Array(await blob!.arrayBuffer());
 }

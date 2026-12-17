@@ -4,23 +4,38 @@
   "description": "Editor de PDF local en Vue 3",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "test": "node --experimental-strip-types --test tests/*.test.js",
+    "typecheck": "vue-tsc -p tsconfig.json --noEmit",
+    "test:browser": "node --experimental-strip-types --test tests/browser.mjs"
   },
   "type": "module",
   "dependencies": {
     "@fontsource-variable/lora": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
     "@lucide/vue": "^1.94.0",
+    "@tesseract.js-data/spa": "^1.0.0",
+    "comlink": "^4.4.2",
     "mupdf": "1.28.6",
+    "pinia": "^4.1.1",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0",
     "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
     "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
     "vite": "^7.3.8",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vue-tsc": "^3.4.3"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  }
 }

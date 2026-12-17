@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { readDraft, writeDraft, deleteDraft } from "./draft";
 import { dragGroup, resizeImage } from "./geometry";
 import { artwork } from "./art";
@@ -45,30 +45,66 @@ import {
   PanelLeft,
   Square,
 } from "@lucide/vue";
-import { source, demo, preview, exportPdf, measure, replaceText } from "./pdf";
-const sources = [],
-  history = shallowRef([]),
-  future = shallowRef([]);
-const pages = shallowRef([]),
-  index = ref(0),
-  page = computed(() => pages.value[index.value]);
-const title = ref(""),
-  err = ref(""),
+import { engine, measure } from "./engine";
+import { useDocument } from "./document";
+import { storeToRefs } from "pinia";
+import { usePreview } from "./usePreview";
+import {
+  message,
+  families,
+  type Page,
+  type Mark,
+  type Line,
+  type Photo,
+  type Point,
+  type Movable,
+  type Rectangle,
+  type TextMark,
+  type Session,
+  type Source,
+} from "./model";
+import ExportDialog from "./ExportDialog.vue";
+import OcrDialog from "./OcrDialog.vue";
+import { ScanText } from "@lucide/vue";
+const store = useDocument();
+const { sources, history, future, pages, index, page, title } =
+  storeToRefs(store);
+const { commit } = store;
+const exporting = ref<InstanceType<typeof ExportDialog>>(),
+  ocr = ref<InstanceType<typeof OcrDialog>>();
+const err = ref(""),
   busy = ref(""),
-  selected = ref([]),
+  selected = ref<number[]>([]),
   tool = ref("edit"),
   zoom = ref(100),
-  side = ref(window.innerWidth > 850),
-  compact = ref(true);
-const pdfInput = ref(),
-  imageInput = ref(),
-  surface = ref(),
+  side = ref(window.innerWidth > 850);
+const pdfInput = ref<HTMLInputElement>(),
+  imageInput = ref<HTMLInputElement>(),
+  surface = ref<HTMLElement>(),
   panel = ref(true),
-  field = ref(),
-  workspace = ref();
-const render = shallowRef(null),
-  edit = ref(null),
-  stroke = shallowRef(null),
+  field = ref<HTMLTextAreaElement>(),
+  workspace = ref<HTMLElement>();
+type Stroke = {
+  kind: string;
+  x: number;
+  y: number;
+  i: number;
+  points: Point[];
+  color: string;
+  width: number;
+  rect?: Rectangle;
+  next?: Mark[];
+  guideX?: boolean;
+  guideY?: boolean;
+};
+const render = usePreview(page, sources, fail),
+  edit = ref<{
+    mark: TextMark;
+    i: number;
+    error: string;
+    initial: string;
+  } | null>(null),
+  stroke = shallowRef<Stroke | null>(null),
   picked = ref(-1),
   ink = ref("#1255a2");
 const tools = [
@@ -79,8 +115,8 @@ const tools = [
   ["ink", "Dibujar", Pencil],
   ["sign", "Firmar", Signature],
   ["cover", "Cubrir", Square],
-];
-const tips = {
+] as const;
+const tips: Record<string, string> = {
   cover:
     "Arrastra para cubrir con blanco. El contenido original sigue siendo recuperable.",
   edit: "Pulsa una línea para cambiarla o arrastra un elemento añadido para moverlo.",
@@ -90,30 +126,19 @@ const tips = {
   ink: "Dibuja sobre la página.",
   sign: "Firma a mano sobre la página.",
 };
-const families = [
-  "Helvetica",
-  "Helvetica-Bold",
-  "Helvetica-Oblique",
-  "Helvetica-BoldOblique",
-  "Times-Roman",
-  "Times-Bold",
-  "Times-Italic",
-  "Times-BoldItalic",
-  "Courier",
-  "Courier-Bold",
-  "Courier-Oblique",
-  "Courier-BoldOblique",
-];
 const visibleLines = computed(
   () =>
     render.value?.lines.filter(
-      (l) => !page.value.marks.some((m) => m.original?.id === l.id),
+      (l) =>
+        !page.value.marks.some(
+          (m) => m.type === "text" && m.original?.id === l.id,
+        ),
     ) || [],
 );
 const selection = computed(() => page.value?.marks[picked.value]);
 const odd = computed(() => page.value?.rotation % 180 !== 0);
 const ratio = computed(() =>
-  render.value ? render.value.width / render.value.height : 1,
+  render.value ? render.value!.width / render.value!.height : 1,
 );
 const sheetStyle = computed(() => ({
   width: zoom.value + "%",
@@ -124,89 +149,55 @@ const surfaceStyle = computed(() => ({
   height: (odd.value ? 1 / ratio.value : 1) * 100 + "%",
   transform: "translate(-50%,-50%) rotate(" + page.value.rotation + "deg)",
 }));
-function fail(e) {
-  err.value = e instanceof Error ? e.message : String(e);
-}
-function url(png) {
-  return URL.createObjectURL(new Blob([png], { type: "image/png" }));
-}
-function refresh() {
-  const p = page.value;
-  if (!p) return;
-  try {
-    const info = preview(sources[p.source], p);
-    const src = url(info.png);
-    if (render.value) URL.revokeObjectURL(render.value.src);
-    render.value = { ...info, src };
-  } catch (e) {
-    fail(e);
-    render.value = null;
-  }
+function fail(e: unknown) {
+  err.value = e instanceof Error ? message(e) : String(e);
 }
 watch(page, (p, prev) => {
   if (p?.key !== prev?.key) {
     picked.value = -1;
     selected.value = [];
-    if (workspace.value) workspace.value.scrollTop = 0;
+    if (workspace.value) workspace.value!.scrollTop = 0;
   }
-  refresh();
 });
-function commit(list, i = index.value, label = "Editar página") {
-  history.value = [
-    ...history.value.slice(-59),
-    [pages.value, index.value, label],
-  ];
-  future.value = [];
-  pages.value = list;
-  index.value = i;
-}
 function undo(redo = false) {
   if (edit.value) return;
-  const from = redo ? future : history,
-    to = redo ? history : future;
-  if (!from.value.length) return;
-  const [list, i, label] = from.value.at(-1);
-  to.value = [...to.value, [pages.value, index.value, label]];
-  from.value = from.value.slice(0, -1);
-  pages.value = list;
-  index.value = i;
+  store.restore(redo);
   picked.value = -1;
   selected.value = [];
 }
-function marks(next, label = "Editar elemento") {
+function marks(next: Mark[], label = "Editar elemento") {
   const changed = { ...page.value, marks: next };
-  // Validate a new layer before keeping it in history.
-  preview(sources[changed.source], changed, 60, false);
   commit(
     pages.value.map((p) => (p === page.value ? changed : p)),
     index.value,
     label,
   );
 }
-function removeMark(i) {
+function removeMark(i: number) {
   const list = page.value.marks.slice();
-  if (list[i].original) list[i] = { ...list[i], text: "" };
+  if (list[i].type === "text" && list[i].original)
+    list[i] = { ...list[i], text: "" };
   else list.splice(i, 1);
   marks(list);
   picked.value = -1;
   selected.value = [];
 }
-function action(name) {
+function action(name: string) {
   if (!finishEdit()) return;
   if (narrow.matches) side.value = false;
   picked.value = -1;
   selected.value = [];
   err.value = "";
   if (name === "image") {
-    imageInput.value.click();
+    imageInput.value!.click();
     return;
   }
   tool.value = name;
   if (name === "text") newText(...center());
 }
-function center() {
-  const outer = workspace.value.getBoundingClientRect(),
-    inner = surface.value.getBoundingClientRect();
+function center(): Point {
+  const outer = workspace.value!.getBoundingClientRect(),
+    inner = surface.value!.getBoundingClientRect();
   return point({
     clientX:
       (Math.max(inner.left, outer.left) + Math.min(inner.right, outer.right)) /
@@ -216,20 +207,24 @@ function center() {
       2,
   });
 }
-async function open(files) {
+async function open(files: (File | "demo")[]) {
   if (!files.length || busy.value) return;
   busy.value = "Abriendo PDF…";
   err.value = "";
   try {
-    const add = [],
-      docs = [];
+    const add: Page[] = [],
+      docs: Source[] = [];
     for (const f of files) {
-      const src = source(
+      const image = f !== "demo" && /image\/(png|jpeg|webp)/.test(f.type);
+      const src = await engine.load(
         f === "demo"
-          ? demo(await artwork())
-          : new Uint8Array(await f.arrayBuffer()),
+          ? await artwork()
+          : image
+            ? await photoBytes(f)
+            : new Uint8Array(await f.arrayBuffer()),
+        f === "demo" ? "demo" : image ? "image" : "pdf",
       );
-      const n = sources.length + docs.length;
+      const n = sources.value.length + docs.length;
       docs.push(src);
       for (let i = 0; i < src.count; i++)
         add.push({
@@ -240,38 +235,37 @@ async function open(files) {
           marks: [],
         });
     }
-    preview(docs[0], add[0], 100, false);
-    sources.push(...docs);
+    await engine.render(docs[0], add[0], 100, false);
+    sources.value = [...sources.value, ...docs];
     if (narrow.matches) side.value = false;
     if (!pages.value.length) {
-      title.value = files[0].name || "Patagonia.pdf";
+      title.value =
+        files[0] === "demo"
+          ? "Patagonia.pdf"
+          : files[0].name.replace(/\.(png|webp|jpe?g)$/i, ".pdf");
       pages.value = add;
     } else
       commit([...pages.value, ...add], pages.value.length, "Unir archivos");
     const id = pending.value;
     pending.value = "edit";
     await nextTick();
+    if (id === "ocr") ocr.value?.open();
     if (id === "split") exportMenu("range");
     if (id === "replace") openSearch();
     if (id === "sign") action("sign");
     if (id === "merge" && files.length === 1)
       toast("Usa «Unir PDF» para añadir el siguiente documento.");
   } catch (e) {
-    fail("No se pudo abrir el PDF. " + e.message);
+    fail("No se pudo abrir el PDF. " + message(e));
   } finally {
     busy.value = "";
-    pdfInput.value.value = "";
+    pdfInput.value!.value = "";
   }
 }
-const closing = ref();
+const closing = ref<HTMLDialogElement>();
 function close() {
   closing.value?.close();
-  if (render.value) URL.revokeObjectURL(render.value.src);
-  render.value = null;
-  pages.value = [];
-  sources.length = 0;
-  history.value = [];
-  future.value = [];
+  store.clear();
   edit.value = null;
   autosave.value = false;
   panel.value = !narrow.matches;
@@ -282,58 +276,7 @@ function close() {
   picked.value = -1;
   selected.value = [];
 }
-function download() {
-  let list = pages.value;
-  if (mode.value === "range") {
-    const out = new Set();
-    for (const part of range.value.split(",")) {
-      const match = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
-      const start = Number(match?.[1]),
-        end = Number(match?.[2] ?? start);
-      if (!match || start < 1 || end < start || end > pages.value.length) {
-        rangeError.value = "Escribe páginas válidas, por ejemplo 1, 3-5.";
-        return;
-      }
-      for (let n = start; n <= end; n++) out.add(pages.value[n - 1]);
-    }
-    list = [...out];
-  }
-  exporting.value.close();
-  busy.value = "Guardando PDF…";
-  setTimeout(() => {
-    try {
-      const png = mode.value === "png";
-      const bytes = png
-        ? preview(
-            source(exportPdf(sources, [page.value], true)),
-            { index: 0, marks: [] },
-            2400,
-            false,
-          ).png
-        : exportPdf(sources, list, compact.value);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(
-        new Blob([bytes], { type: png ? "image/png" : "application/pdf" }),
-      );
-      a.download =
-        title.value.replace(/\.pdf$/i, "") +
-        (png
-          ? "-pagina-" + (index.value + 1) + ".png"
-          : mode.value === "range"
-            ? "-seleccion.pdf"
-            : "-editado.pdf");
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    } catch (e) {
-      fail(e);
-    } finally {
-      busy.value = "";
-    }
-  }, 40);
-}
-function movePage(delta) {
+function movePage(delta: number) {
   const list = pages.value.slice();
   list.splice(index.value + delta, 0, ...list.splice(index.value, 1));
   commit(list, index.value + delta, "Reordenar páginas");
@@ -347,9 +290,9 @@ function rotate() {
     "Girar página",
   );
 }
-function newText(x, y) {
+function newText(x: number, y: number) {
   // Keep a second insertion from obscuring the previous one.
-  const limit = render.value.height - 24;
+  const limit = render.value!.height - 24;
   for (let n = 0; n < 12 && y < limit; n++) {
     const occupied = page.value.marks.find(
       (a) =>
@@ -359,20 +302,22 @@ function newText(x, y) {
         x < a.x + a.w &&
         Math.abs(y + 12 - a.y) < a.h,
     );
-    if (!occupied) break;
+    if (occupied?.type !== "text") break;
     y += occupied.h + 4;
   }
   show({
     type: "text",
+    w: 0,
+    h: 0,
     x: Math.max(4, x - 5),
-    y: Math.min(render.value.height - 5, y + 12),
+    y: Math.min(render.value!.height - 5, y + 12),
     text: "",
     size: 16,
     face: "Helvetica",
     color: "#152d37",
   });
 }
-async function show(mark, i = -1) {
+async function show(mark: TextMark, i = -1) {
   if (!finishEdit()) return;
   picked.value = -1;
   edit.value = {
@@ -384,11 +329,12 @@ async function show(mark, i = -1) {
   panel.value = true;
   await nextTick();
   await nextTick();
-  field.value.focus();
-  field.value.select();
-  if (narrow.matches) field.value.scrollIntoView({ block: "center" });
+  field.value!.focus();
+  field.value!.select();
+  if (narrow.matches) field.value!.scrollIntoView({ block: "center" });
 }
 function setText(erase = false) {
+  if (!edit.value) return true;
   const { mark, i } = edit.value;
   if (
     !erase &&
@@ -410,18 +356,20 @@ function setText(erase = false) {
       let w = 0;
       for (const row of rows) w = Math.max(w, measure(row, t.face, t.size));
       const h = rows.length * t.size * 1.2;
-      const limit = t.original ? render.value.width - t.x : render.value.width;
-      if (w > limit || h > render.value.height)
+      const limit = t.original
+        ? render.value!.width - t.x
+        : render.value!.width;
+      if (w > limit || h > render.value!.height)
         throw Error(
           "El texto no cabe en la hoja. Reduce su tamaño o acórtalo.",
         );
       t.w = Math.max(2, w);
       t.h = h;
       if (!t.original) {
-        t.x = Math.max(0, Math.min(t.x, render.value.width - w));
+        t.x = Math.max(0, Math.min(t.x, render.value!.width - w));
         t.y = Math.max(
           t.size * 0.94,
-          Math.min(t.y, render.value.height - h + t.size * 0.94),
+          Math.min(t.y, render.value!.height - h + t.size * 0.94),
         );
       }
     }
@@ -439,12 +387,13 @@ function setText(erase = false) {
     edit.value = null;
     return true;
   } catch (e) {
-    edit.value.error = e.message;
+    if (edit.value) edit.value.error = message(e);
+    else fail(e);
     return false;
   }
 }
-function point(e) {
-  const r = surface.value.getBoundingClientRect(),
+function point(e: { clientX: number; clientY: number }): Point {
+  const r = surface.value!.getBoundingClientRect(),
     x = (e.clientX - r.left) / r.width,
     y = (e.clientY - r.top) / r.height;
   const [a, b] = [
@@ -454,25 +403,48 @@ function point(e) {
     [1 - y, x],
   ][page.value.rotation / 90];
   return [
-    Math.max(0, Math.min(1, a)) * render.value.width,
-    Math.max(0, Math.min(1, b)) * render.value.height,
+    Math.max(0, Math.min(1, a)) * render.value!.width,
+    Math.max(0, Math.min(1, b)) * render.value!.height,
   ];
 }
-function box(m) {
-  const [x, y, r, b] = m.box || [m.x, m.y, m.x + m.w, m.y + m.h];
-  const left = m.type ? m.x : x,
-    top = m.type === "text" ? m.y - 0.94 * m.size : m.type ? m.y : y;
+function box(m: Mark | Line) {
+  const { width, height } = render.value!;
+  const [x, y, r, b] =
+    "box" in m
+      ? m.box
+      : "w" in m
+        ? [
+            m.x,
+            m.y - (m.type === "text" ? m.size * 0.94 : 0),
+            m.x + m.w,
+            m.y - (m.type === "text" ? m.size * 0.94 : 0) + m.h,
+          ]
+        : [0, 0, 0, 0];
   return {
-    left: (left / render.value.width) * 100 + "%",
-    top: (top / render.value.height) * 100 + "%",
-    width: ((m.type ? m.w : r - x) / render.value.width) * 100 + "%",
-    height: ((m.type ? m.h : b - y) / render.value.height) * 100 + "%",
+    left: (x / width) * 100 + "%",
+    top: (y / height) * 100 + "%",
+    width: ((r - x) / width) * 100 + "%",
+    height: ((b - y) / height) * 100 + "%",
   };
 }
-async function addImage(e) {
-  const file = e.target.files[0];
+async function photoBytes(file: File) {
+  if (file.type !== "image/webp")
+    return new Uint8Array(await file.arrayBuffer());
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r));
+  if (!blob) throw Error("No se pudo convertir la imagen.");
+  return new Uint8Array(await blob!.arrayBuffer());
+}
+async function addImage(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
-  e.target.value = "";
+  input.value = "";
   try {
     const bitmap = await createImageBitmap(file);
     const s = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
@@ -480,14 +452,16 @@ async function addImage(e) {
     canvas.width = Math.max(1, Math.round(bitmap.width * s));
     canvas.height = Math.max(1, Math.round(bitmap.height * s));
     canvas
-      .getContext("2d")
+      .getContext("2d")!
       .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve));
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve),
+    );
+    const bytes = new Uint8Array(await blob!.arrayBuffer());
     const factor = Math.min(
-      (render.value.width * 0.32) / canvas.width,
-      (render.value.height * 0.32) / canvas.height,
+      (render.value!.width * 0.32) / canvas.width,
+      (render.value!.height * 0.32) / canvas.height,
     );
     const w = canvas.width * factor,
       h = canvas.height * factor,
@@ -505,22 +479,23 @@ async function addImage(e) {
     picked.value = page.value.marks.length - 1;
     selected.value = [picked.value];
   } catch (e) {
-    fail("No se pudo insertar la imagen. " + e.message);
+    fail("No se pudo insertar la imagen. " + message(e));
   }
 }
-function constrain(m) {
-  const offset = m.type === "text" ? 0.94 * m.size : 0;
+function constrain(m: Photo) {
+  const offset = 0;
   return {
     ...m,
-    x: Math.max(0, Math.min(m.x, render.value.width - m.w)),
-    y: Math.max(offset, Math.min(m.y, render.value.height - m.h + offset)),
+    x: Math.max(0, Math.min(m.x, render.value!.width - m.w)),
+    y: Math.max(offset, Math.min(m.y, render.value!.height - m.h + offset)),
   };
 }
-function changeImage(factor) {
+function changeImage(factor: number) {
   const m = selection.value;
   if (
-    m.w * factor > render.value.width ||
-    m.h * factor > render.value.height ||
+    m?.type !== "image" ||
+    m.w * factor > render.value!.width ||
+    m.h * factor > render.value!.height ||
     m.w * factor < 5
   )
     return;
@@ -530,7 +505,7 @@ function changeImage(factor) {
     ),
   );
 }
-function begin(e, i = -1, resize = false) {
+function begin(e: PointerEvent, i = -1, resize = false) {
   if (edit.value) {
     finishEdit();
     return;
@@ -549,7 +524,7 @@ function begin(e, i = -1, resize = false) {
   const [x, y] = point(e);
   if (i < 0 && tool.value === "edit") return;
   const kind = resize ? "resize" : i >= 0 ? "move" : tool.value;
-  surface.value.setPointerCapture(e.pointerId);
+  surface.value!.setPointerCapture(e.pointerId);
   stroke.value = {
     kind,
     x,
@@ -560,13 +535,14 @@ function begin(e, i = -1, resize = false) {
     width: kind === "sign" ? 1.5 : 2.5,
   };
 }
-function draw(e) {
+function draw(e: PointerEvent) {
   const d = stroke.value;
   if (!d || !e.isPrimary) return;
   const [x, y] = point(e);
   if (d.kind === "resize") {
     const next = page.value.marks.slice();
-    next[d.i] = resizeImage(next[d.i], x, y, render.value);
+    if (next[d.i].type === "image")
+      next[d.i] = resizeImage(next[d.i] as Photo, x, y, render.value!);
     stroke.value = { ...d, next };
   } else if (d.kind === "move") {
     if (Math.hypot(x - d.x, y - d.y) > 2 || d.next)
@@ -577,7 +553,7 @@ function draw(e) {
           selected.value,
           x - d.x,
           y - d.y,
-          render.value,
+          render.value!,
           !e.altKey,
         ),
       };
@@ -585,7 +561,7 @@ function draw(e) {
     stroke.value = {
       ...d,
       rect: {
-        type: d.kind,
+        type: d.kind === "cover" ? "cover" : "highlight",
         x: Math.min(d.x, x),
         y: Math.min(d.y, y),
         w: Math.abs(d.x - x),
@@ -595,7 +571,7 @@ function draw(e) {
   } else if (d.kind !== "text")
     stroke.value = { ...d, points: [...d.points, [x, y]] };
 }
-function finish(e) {
+function finish(e: PointerEvent) {
   if (!stroke.value || !e.isPrimary) return;
   draw(e);
   const d = stroke.value;
@@ -632,19 +608,23 @@ function finish(e) {
 }
 function removeSelected() {
   const next = page.value.marks.flatMap((m, i) =>
-    !selected.value.includes(i) ? [m] : m.original ? [{ ...m, text: "" }] : [],
+    !selected.value.includes(i)
+      ? [m]
+      : m.type === "text" && m.original
+        ? [{ ...m, text: "" }]
+        : [],
   );
   marks(next, "Eliminar selección");
   selected.value = [];
   picked.value = -1;
 }
-function key(e) {
+function key(e: KeyboardEvent) {
   if (
     !pages.value.length ||
     closing.value?.open ||
     document.querySelector("dialog[open]") ||
     busy.value ||
-    e.target.matches("input,textarea,select")
+    (e.target as Element)?.matches?.("input,textarea,select")
   )
     return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -678,31 +658,33 @@ window.addEventListener("keydown", key);
 onUnmounted(() => window.removeEventListener("keydown", key));
 
 const pending = ref("edit"),
-  mode = ref("all"),
-  range = ref(""),
-  rangeError = ref(""),
-  exporting = ref(),
-  help = ref(),
-  search = ref(),
+  help = ref<HTMLDialogElement>(),
+  search = ref<HTMLDialogElement>(),
   query = ref(""),
   replacement = ref(""),
   finding = ref(""),
-  log = ref(),
+  log = ref<HTMLDialogElement>(),
   notification = ref(""),
   dark = ref(false);
 const autosave = ref(false),
-  draft = shallowRef(null);
+  draft = shallowRef<Session | null>(null);
 panel.value = !narrow.matches;
-let timer;
-function toast(text) {
+let timer: ReturnType<typeof setTimeout>;
+function toast(text: string) {
   notification.value = text;
   clearTimeout(timer);
   timer = setTimeout(() => (notification.value = ""), 3400);
 }
-function pick(id) {
+function pick(id: string) {
   if (!finishEdit()) return;
   pending.value = id;
-  pdfInput.value.click();
+  pdfInput.value!.accept =
+    id === "photos"
+      ? "image/png,image/jpeg,image/webp"
+      : id === "edit" || id === "merge" || id === "ocr"
+        ? "application/pdf,.pdf,image/png,image/jpeg,image/webp"
+        : "application/pdf,.pdf";
+  pdfInput.value!.click();
 }
 function finishEdit() {
   if (!edit.value) return true;
@@ -716,7 +698,7 @@ function finishEdit() {
   }
   return setText();
 }
-function navigate(i) {
+function navigate(i: number) {
   if (!finishEdit()) return;
   index.value = i;
   if (narrow.matches) side.value = false;
@@ -727,25 +709,25 @@ function demoClick() {
 }
 function askClose() {
   if (!finishEdit()) return;
-  if (history.value.length) closing.value.showModal();
+  if (history.value.length) closing.value!.showModal();
   else close();
 }
 function exportMenu(value = "all") {
   if (!finishEdit()) return;
-  mode.value = value;
-  range.value = String(index.value + 1);
-  rangeError.value = "";
-  exporting.value.showModal();
+  exporting.value?.open(value);
 }
 function openSearch() {
   if (!finishEdit()) return;
   finding.value = "";
-  search.value.showModal();
+  search.value!.showModal();
 }
-function replace() {
+const replacing = ref(false);
+async function replace() {
+  if (replacing.value) return;
+  replacing.value = true;
   try {
-    const { list, count } = replaceText(
-      sources,
+    const { list, count } = await engine.replaceText(
+      sources.value,
       pages.value,
       query.value,
       replacement.value,
@@ -755,16 +737,18 @@ function replace() {
       return;
     }
     commit(list, index.value, "Reemplazar texto");
-    search.value.close();
+    search.value!.close();
     toast("Reemplazos realizados: " + count);
   } catch (e) {
-    finding.value = e.message;
+    finding.value = message(e);
+  } finally {
+    replacing.value = false;
   }
 }
-function jump(i) {
+function jump(i: number) {
   while (history.value.length > i) undo();
 }
-function onFieldKey(e) {
+function onFieldKey(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
     e.preventDefault();
     exportMenu();
@@ -782,8 +766,8 @@ function onFieldKey(e) {
 const inlineStyle = computed(() => {
   if (!edit.value || !render.value) return {};
   const m = edit.value.mark,
-    w = render.value.width,
-    h = render.value.height;
+    w = render.value!.width,
+    h = render.value!.height;
   const size = Math.min(500, Math.max(1, Number(m.size) || 12));
   const face = m.face;
   return {
@@ -808,7 +792,7 @@ async function storeSession() {
   const value = {
     title: title.value,
     pages: pages.value,
-    sources: sources.slice(),
+    sources: sources.value.slice(),
     index: index.value,
   };
   try {
@@ -842,8 +826,8 @@ async function discard() {
   }
 }
 function resume() {
-  const saved = draft.value;
-  sources.push(...saved.sources);
+  const saved = draft.value!;
+  sources.value = saved.sources;
   pages.value = saved.pages;
   index.value = saved.index;
   title.value = saved.title;
@@ -851,7 +835,7 @@ function resume() {
 }
 watch(pages, storeSession);
 readDraft()
-  .then((d) => (draft.value = d))
+  .then((d) => (draft.value = d ?? null))
   .catch(() => {});
 watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
 </script>
@@ -859,10 +843,10 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
   <input
     ref="pdfInput"
     type="file"
-    accept="application/pdf,.pdf"
+    accept="application/pdf,.pdf,image/png,image/jpeg,image/webp"
     multiple
     hidden
-    @change="open([...$event.target.files])"
+    @change="open(Array.from(($event.target as HTMLInputElement).files || []))"
   />
   <input
     ref="imageInput"
@@ -897,7 +881,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         >
           <Redo2 />
         </button>
-        <button title="Historial" @click="finishEdit() && log.showModal()">
+        <button title="Historial" @click="finishEdit() && log?.showModal()">
           <History />
         </button>
       </div>
@@ -917,7 +901,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     >
       <Sun v-if="dark" /><Moon v-else />
     </button>
-    <button class="help" title="Ayuda" @click="help.showModal()">
+    <button class="help" title="Ayuda" @click="help?.showModal()">
       <CircleHelp /><span v-if="!page">Ayuda</span>
     </button>
   </header>
@@ -958,6 +942,12 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           @click="action(id)"
         >
           <component :is="icon" />{{ label }}
+        </button>
+        <button
+          title="Reconocer texto en español"
+          @click="finishEdit() && ocr?.open()"
+        >
+          <ScanText />OCR
         </button>
         <button @click="openSearch"><Search />Reemplazar</button>
       </div>
@@ -1054,14 +1044,16 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                     class="hit"
                     :style="box(l)"
                     @pointerdown.stop
-                    @click="show({ ...l, type: 'text', original: l })"
+                    @click="
+                      show({ ...l, type: 'text', original: l, w: 0, h: 0 })
+                    "
                   ></button>
                   <template v-for="(m, i) in page.marks" :key="'a' + i">
                     <button
                       v-if="m.type === 'image' || (m.type === 'text' && m.text)"
                       class="hit added"
                       :class="{ selected: selected.includes(i) }"
-                      :title="m.text || 'Imagen'"
+                      :title="m.type === 'text' ? m.text : 'Imagen'"
                       :style="box(m)"
                       @pointerdown.stop="begin($event, i)"
                       @click.stop="
@@ -1188,7 +1180,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           <p v-else>
             {{
               edit.mark.original
-                ? "Edita la línea directamente en el PDF. La fuente es una aproximación."
+                ? "Se usa la fuente original si sus caracteres son compatibles. Si no, se aproxima el estilo y el ancho."
                 : "Usa Mayús + Enter para añadir otra línea."
             }}
           </p>
@@ -1228,14 +1220,14 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
             <p>
               {{
                 render && !render.lines.length && tool === "edit"
-                  ? "No se detectó texto horizontal editable. Puedes añadir texto o imágenes."
+                  ? "Usa OCR para extraer texto de esta página o añade texto encima."
                   : tips[tool]
               }}
             </p>
             <label v-if="tool === 'ink' || tool === 'sign'"
               >Color del trazo<input type="color" v-model="ink"
             /></label>
-            <button class="border" @click="action('text')">
+            <button class="border" :disabled="!render" @click="action('text')">
               <Plus />Añadir texto
             </button>
           </div>
@@ -1287,19 +1279,19 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       }}
     </p>
     <div class="actions">
-      <button @click="closing.close()">Volver</button
+      <button @click="closing?.close()">Volver</button
       ><button class="delete" @click="close">Cerrar PDF</button>
     </div>
   </dialog>
   <dialog ref="help">
     <div class="heading">
       <h2>Cómo usar Papira</h2>
-      <button title="Cerrar" @click="help.close()"><X /></button>
+      <button title="Cerrar" @click="help?.close()"><X /></button>
     </div>
     <p>
       <b>Editar texto.</b> Pulsa una línea y escribe sobre la hoja. Presiona
       Enter para aplicar o Esc para cancelar. Si el documento es una foto, usa
-      Texto para escribir encima.
+      OCR para extraer texto o Texto para escribir encima.
     </p>
     <p>
       <b>Mover elementos.</b> Usa Mayús + clic para seleccionar varios textos
@@ -1316,36 +1308,25 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       sin certificado.
     </p>
   </dialog>
-  <dialog ref="exporting">
-    <div class="heading">
-      <h2>Descargar</h2>
-      <button title="Cerrar" @click="exporting.close()"><X /></button>
-    </div>
-    <label
-      >Contenido<select v-model="mode">
-        <option value="all">Todo el PDF</option>
-        <option value="range">Páginas seleccionadas (PDF)</option>
-        <option value="png">Página actual (PNG)</option>
-      </select></label
-    >
-    <label v-if="mode === 'range'"
-      >Páginas<input v-model="range" placeholder="1, 3-5"
-    /></label>
-    <label class="checkbox" v-if="mode !== 'png'"
-      ><input type="checkbox" v-model="compact" />Optimizar tamaño del
-      PDF</label
-    >
-    <p class="error" v-if="rangeError">{{ rangeError }}</p>
-    <button class="primary" @click="download"><Download />Guardar copia</button>
-  </dialog>
-  <dialog ref="search">
+  <ExportDialog ref="exporting" />
+  <OcrDialog ref="ocr" />
+  <dialog ref="search" @cancel="replacing && $event.preventDefault()">
     <div class="heading">
       <h2>Buscar y reemplazar</h2>
-      <button title="Cerrar" @click="search.close()"><X /></button>
+      <button title="Cerrar" :disabled="replacing" @click="search?.close()">
+        <X />
+      </button>
     </div>
-    <label>Buscar<input v-model="query" placeholder="Texto exacto" /></label
+    <label
+      >Buscar<input
+        v-model="query"
+        :disabled="replacing"
+        placeholder="Texto exacto" /></label
     ><label
-      >Reemplazar por<input v-model="replacement" placeholder="Nuevo texto"
+      >Reemplazar por<input
+        v-model="replacement"
+        :disabled="replacing"
+        placeholder="Nuevo texto"
     /></label>
     <p>
       {{
@@ -1353,12 +1334,14 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         "Se revisan todas las páginas y se distinguen mayúsculas. Si dejas el segundo campo vacío, se borrará la coincidencia."
       }}
     </p>
-    <button class="primary" @click="replace">Reemplazar todo</button>
+    <button class="primary" @click="replace" :disabled="replacing">
+      {{ replacing ? "Reemplazando…" : "Reemplazar todo" }}
+    </button>
   </dialog>
   <dialog ref="log">
     <div class="heading">
       <h2>Historial</h2>
-      <button title="Cerrar" @click="log.close()"><X /></button>
+      <button title="Cerrar" @click="log?.close()"><X /></button>
     </div>
     <p>Pulsa un cambio para volver al momento anterior.</p>
     <p v-if="!history.length">Sin cambios en esta sesión.</p>
@@ -1368,7 +1351,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       class="entry"
       @click="
         jump(i);
-        log.close();
+        log?.close();
       "
     >
       {{ i + 1 }}. {{ entry[2] }}<small>Pág. {{ entry[1] + 1 }}</small>
