@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from "vue";
 import { X, Download } from "@lucide/vue";
-import { createWorker, OEM } from "tesseract.js";
-import workerCode from "tesseract.js/dist/worker.min.js?raw";
-import coreCode from "tesseract.js-core/tesseract-core-lstm.wasm.js?raw";
+import type { createWorker } from "tesseract.js";
+import workerUrl from "tesseract.js/dist/worker.min.js?url";
+import coreUrl from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
 import spanish from "@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz?url";
 import { engine } from "./engine";
 import { useDocument } from "./document";
@@ -15,7 +15,9 @@ const doc = useDocument(),
   error = ref("");
 let job = 0;
 let worker: Awaited<ReturnType<typeof createWorker>> | undefined;
+let loading: AbortController | undefined;
 function stop() {
+  loading?.abort();
   job++;
   void worker?.terminate();
   worker = undefined;
@@ -26,29 +28,44 @@ async function open() {
   const id = ++job;
   result.value = "";
   error.value = "";
-  status.value = "Preparando la página…";
-  const script = (code: string) =>
-    URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  const controller = (loading = new AbortController());
+  async function asset(url: string) {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok)
+      throw Error(
+        "No se pudo descargar el reconocimiento de texto. Vuelve a intentarlo.",
+      );
+    return response.arrayBuffer();
+  }
   // Tesseract 7 expects binary language data for loadLanguage, but the
   // language name alone for initialize. Normalize just that worker message.
   const normalizeLanguage = `self.addEventListener('message', ({ data }) => {
    if (data.action === 'initialize') data.payload.langs = 'spa'
  })`;
-  const workerPath = script(
-    [normalizeLanguage, coreCode, workerCode].join("\n;"),
-  );
+  let workerPath: string | undefined;
   let task: typeof worker;
   try {
-    const png = await engine.export(
-      [doc.sources[doc.page.source]],
-      [{ ...doc.page, source: 0 }],
-      defaults,
-      true,
+    status.value = "Cargando el reconocimiento en español…";
+    const [{ createWorker, OEM }, coreCode, workerCode, language, png] =
+      await Promise.all([
+        import("tesseract.js"),
+        asset(coreUrl),
+        asset(workerUrl),
+        asset(spanish),
+        engine.export(
+          [doc.sources[doc.page.source]],
+          [{ ...doc.page, source: 0 }],
+          defaults,
+          true,
+        ),
+      ]);
+    if (id !== job) return;
+    const data = new Uint8Array(language);
+    workerPath = URL.createObjectURL(
+      new Blob([normalizeLanguage, "\n;", coreCode, "\n;", workerCode], {
+        type: "text/javascript",
+      }),
     );
-    if (id !== job) return;
-    const data = new Uint8Array(await (await fetch(spanish)).arrayBuffer());
-    if (id !== job) return;
-    status.value = "Cargando el modelo en español…";
     task = await createWorker([{ code: "spa", data }], OEM.LSTM_ONLY, {
       workerPath,
       workerBlobURL: false,
@@ -73,9 +90,11 @@ async function open() {
   } catch (e) {
     if (id === job) error.value = message(e);
   } finally {
-    URL.revokeObjectURL(workerPath);
+    controller.abort();
+    if (workerPath) URL.revokeObjectURL(workerPath);
     if (task) await task.terminate();
     if (id === job) {
+      loading = undefined;
       worker = undefined;
       status.value = "";
     }

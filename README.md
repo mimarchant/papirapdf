@@ -2,9 +2,9 @@
 
 Editor de PDF local en español con Vue 3, TypeScript, Pinia, Vite, MuPDF.js y Tesseract.js. No usa una API remota, no tiene cuentas ni guarda copias de los archivos en el servidor.
 
-## Abrir directamente
+## Usar Papira
 
-Después de ejecutar `npm run build`, abre **dist/index.html** en un navegador moderno con JavaScript y WebAssembly. El HTML de la raíz es la entrada de Vite y requiere el servidor de desarrollo.
+Abre la [web de Papira](https://papirapdf.mimarchtt.workers.dev/) o genera el archivo autónomo con `npm run build:offline` y abre **dist-offline/index.html** con doble clic. Usa un navegador moderno compatible con JavaScript y WebAssembly.
 
 1. Elige **Probar con un ejemplo** para explorar la guía de Patagonia o **Abrir PDF** para trabajar con archivos propios.
 2. En **Editar**, pulsa una línea de texto del documento. Escribe sobre la hoja y confirma con **Aplicar** o Enter. Esc cancela la edición. El panel de propiedades permite cambiar la fuente, el tamaño y el color.
@@ -16,13 +16,13 @@ Después de ejecutar `npm run build`, abre **dist/index.html** en un navegador m
 ## Imágenes, OCR y exportación
 
 - **Imágenes a PDF** crea una página por cada PNG, JPEG o WebP. Puedes ordenarlas con el panel de páginas antes de descargar.
-- **Reconocer texto** abre un PDF o una imagen. En el editor pulsa **OCR** para leer la página actual en español. Revisa el resultado, cópialo o guárdalo como TXT antes de cerrar el cuadro. El modelo y el motor se incluyen en el HTML. El reconocimiento puede equivocarse, en especial en fotografías borrosas o manuscritos. El escaneo sigue siendo una imagen y el texto reconocido no se incrusta en el PDF.
+- **Reconocer texto** abre un PDF o una imagen. En el editor pulsa **OCR** para leer la página actual en español. Revisa el resultado, cópialo o guárdalo como TXT antes de cerrar el cuadro. La web descarga los recursos de OCR al solicitar el reconocimiento. La versión autónoma los incluye en el HTML. El reconocimiento puede equivocarse, en especial en fotografías borrosas o manuscritos. El escaneo sigue siendo una imagen y el texto reconocido no se incrusta en el PDF.
 - En **Descargar**, puedes añadir una marca de agua centrada y numerar al pie las páginas del PDF según el orden de exportación. Estas opciones solo afectan a la copia descargada.
 - La compresión **Básica** comprime los flujos del PDF. **Optimizada** también busca recursos duplicados. **Alta** intenta recomprimir con JPEG las imágenes RGB grandes compatibles y puede reducir su calidad. El tamaño final depende del contenido.
 
 ## Datos locales
 
-El autoguardado es opcional. Activarlo conserva en IndexedDB un único borrador con los PDF originales completos, imágenes y ediciones aplicadas. Volver a la portada no elimina la copia. Para quitarla desactiva el interruptor o usa la papelera junto al borrador. El modo privado, los permisos del navegador, borrar los datos del sitio o mover el HTML pueden afectar a la recuperación. Descarga el resultado antes de salir.
+El autoguardado es opcional. Activarlo conserva en IndexedDB un único borrador con los PDF originales completos, imágenes y ediciones aplicadas. La portada consulta solo el nombre del borrador. El documento se recupera cuando pulsas **Continuar**. Los borradores anteriores sin nombre separado aparecen como **Continuar con el borrador local**. Volver a la portada no elimina la copia. Para quitarla desactiva el interruptor o usa la papelera junto al borrador. El modo privado, los permisos del navegador, borrar los datos del sitio o mover el HTML pueden afectar a la recuperación. Descarga el resultado antes de salir.
 
 ## Diseño y estructura
 
@@ -45,24 +45,31 @@ npm ci
 npm run dev
 ```
 
-Para comprobar los tipos, ejecutar las pruebas del motor y generar la versión autónoma, usa los siguientes comandos.
+## Compilación y publicación
+
+| Uso | Comando | Salida |
+| --- | --- | --- |
+| Web y Cloudflare | `npm run build` | `dist/` |
+| HTML para abrir sin conexión | `npm run build:offline` | `dist-offline/index.html` |
+
+Ambos comandos verifican los tipos. Para probar la web compilada, usa `npm run preview`. Publica **todo el contenido de `dist/`**, incluidos `assets/` y `_headers`. El HTML de la web requiere un servidor HTTP.
+
+La portada web carga la interfaz, los estilos y las fuentes. Al abrir un archivo, cargar el ejemplo o recuperar un borrador, descarga MuPDF e inicia un único trabajador para la sesión. Tesseract y el modelo en español se cargan al pedir OCR. Los archivos del usuario se procesan en el navegador.
+
+En Cloudflare Workers con recursos estáticos, `public/_headers` define un año de caché para los archivos con hash de `/assets/`. El HTML conserva la revalidación predeterminada. Si un Worker genera las respuestas por código, comprueba sus cabeceras por separado. Consulta la [documentación de Cloudflare](https://developers.cloudflare.com/workers/static-assets/headers/).
+
+## Pruebas
 
 ```sh
-npm run typecheck
 npm test
-npm run build
-```
-
-El archivo generado en `dist/index.html` pesa unos 21 MB e incluye WebAssembly, los dos motores y el modelo en español. Puedes publicar la carpeta `dist` como sitio estático. El repositorio excluye `node_modules` y `dist`.
-
-Después de compilar, prueba el HTML sin conexión en Chromium. La primera instalación del navegador requiere conexión. Si ya tienes un ejecutable compatible, puedes omitir la instalación e indicar su ruta en la variable de entorno `CHROMIUM_PATH`.
-
-```sh
 npx playwright install chromium
+npm run build
 npm run test:browser
+npm run build:offline
+npm run test:offline
 ```
 
-Las pruebas de navegador comprueban la edición de texto, el historial, la recuperación del borrador, la vista móvil, el contenido del PDF descargado y el OCR de una imagen generada para la prueba.
+Puedes omitir la instalación de Chromium si defines `CHROMIUM_PATH` con la ruta de un ejecutable compatible. Las pruebas web inician un servidor local temporal y comprueban que la portada se mantenga por debajo de 500 kB sin comprimir, que no solicite los motores al inicio y que se pueda reintentar una descarga fallida. También comprueban la recuperación de borradores anteriores. Las dos versiones se prueban con edición de texto, historial, recuperación, vista móvil, lectura del PDF descargado y OCR de una imagen generada. Las pruebas del HTML autónomo bloquean el acceso a la red.
 
 ## Alcance
 

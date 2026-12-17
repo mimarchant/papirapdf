@@ -4,28 +4,52 @@ import { chromium } from "playwright";
 import { readFile } from "node:fs/promises";
 import { source, preview } from "../src/pdf.ts";
 
-const url = new URL("../dist/index.html", import.meta.url).href;
-async function offlinePage(t) {
+const offline = process.argv.includes("--offline");
+let url = new URL("../dist-offline/index.html", import.meta.url).href;
+if (!offline) {
+  const { preview: serve } = await import("vite");
+  const server = await serve({
+    preview: { host: "127.0.0.1", port: 0, open: false },
+  });
+  url = server.resolvedUrls.local[0];
+  test.after(() => server.close());
+}
+const isOCR = (path) => /tesseract|traineddata|worker\.min/.test(path);
+const isPDF = (path) => /mupdf|papira-engine/.test(path);
+
+async function openApp(t) {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
   t.after(() => browser.close());
   const page = await browser.newPage({
     viewport: { width: 1400, height: 930 },
-    offline: true,
+    offline,
   });
+  page.setDefaultTimeout(15000);
+  const requests = [];
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   page.on("request", (req) => {
-    if (/^https?:/.test(req.url())) errors.push(req.url());
+    if (!/^https?:/.test(req.url())) return;
+    if (
+      offline ||
+      new URL(req.url()).origin !== new URL(url).origin ||
+      req.method() !== "GET"
+    )
+      errors.push(req.url());
+    requests.push(new URL(req.url()).pathname);
   });
   t.after(() => assert.deepEqual(errors, []));
   await page.goto(url);
-  return page;
+  await page.locator(".hero").waitFor();
+  assert.equal(requests.some(isPDF), false);
+  assert.equal(requests.some(isOCR), false);
+  return { page, requests };
 }
 
-test("standalone editor adds, undoes, restores and exports selectable Spanish text", async (t) => {
-  const page = await offlinePage(t);
+test("editor adds, undoes, restores and exports selectable Spanish text", async (t) => {
+  const { page, requests } = await openApp(t);
   const click = (text) => page.getByText(text, { exact: true }).first().click();
   const enter = async (text) => {
     await page.locator(".surface textarea").fill(text);
@@ -34,6 +58,7 @@ test("standalone editor adds, undoes, restores and exports selectable Spanish te
   };
   await click("Ver ejemplo");
   await page.getByTitle("Patagonia", { exact: true }).click();
+  if (!offline) assert.ok(requests.some(isPDF));
   await enter("Pucón");
   await click("Texto");
   const line = "Añadido en Ñuñoa";
@@ -59,7 +84,12 @@ test("standalone editor adds, undoes, restores and exports selectable Spanish te
       };
     });
   });
+  requests.length = 0;
   await page.reload();
+  await page
+    .getByText("Continuar con Patagonia.pdf", { exact: true })
+    .waitFor();
+  assert.equal(requests.some(isPDF), false);
   await click("Continuar con Patagonia.pdf");
   await page.getByTitle(line).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -75,9 +105,10 @@ test("standalone editor adds, undoes, restores and exports selectable Spanish te
   for (const text of ["Pucón", line, "Edición móvil"])
     assert.ok(lines.includes(text));
   assert.ok(!lines.includes("Patagonia"));
+  assert.equal(requests.some(isOCR), false);
 });
-test("offline Spanish OCR reads a local image", async (t) => {
-  const page = await offlinePage(t);
+test("Spanish OCR reads a local image", async (t) => {
+  const { page, requests } = await openApp(t);
   const data = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 1200;
@@ -103,4 +134,82 @@ test("offline Spanish OCR reads a local image", async (t) => {
   await page.getByLabel("Texto reconocido").waitFor({ state: "visible" });
   const text = await page.getByLabel("Texto reconocido").inputValue();
   assert.match(text, /123/);
+  if (!offline) assert.ok(requests.some(isOCR));
 });
+
+if (!offline) {
+  test("an older draft remains accessible without fetching MuPDF on the home page", async (t) => {
+    const { page, requests } = await openApp(t);
+    await page.getByText("Ver ejemplo", { exact: true }).click();
+    await page.getByTitle("Patagonia", { exact: true }).waitFor();
+    await page.getByRole("switch").click();
+    // Sprint 2 stored just the active session, without a title key.
+    await page.waitForFunction(async () => {
+      const db = await new Promise((resolve) => {
+        const open = indexedDB.open("papira");
+        open.onsuccess = () => resolve(open.result);
+      });
+      return new Promise((resolve) => {
+        const tx = db.transaction("sessions", "readwrite");
+        const store = tx.objectStore("sessions");
+        const count = store.count("active");
+        store.delete("title");
+        tx.oncomplete = () => {
+          db.close();
+          resolve(count.result === 1);
+        };
+      });
+    });
+    requests.length = 0;
+    await page.reload();
+    const button = page.getByText("Continuar con el borrador local", {
+      exact: true,
+    });
+    await button.waitFor();
+    assert.equal(requests.some(isPDF), false);
+    await button.click();
+    await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  });
+  test("cold landing page stays below 500 kB without engine assets", async (t) => {
+    const { page, requests } = await openApp(t);
+    const sizes = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [
+        ...performance.getEntriesByType("navigation"),
+        ...performance.getEntriesByType("resource"),
+      ]
+        .map(({ name, encodedBodySize, decodedBodySize }) => ({
+          name,
+          encodedBodySize,
+          decodedBodySize,
+        }))
+        .filter((r) => r.name.startsWith(location.origin));
+    });
+    const bytes = sizes.reduce((sum, r) => sum + r.decodedBodySize, 0);
+    const transferred = sizes.reduce((sum, r) => sum + r.encodedBodySize, 0);
+    t.diagnostic(
+      "Initial load: " +
+        bytes +
+        " bytes decoded, " +
+        transferred +
+        " bytes encoded",
+    );
+    assert.ok(bytes > 0 && bytes < 500000);
+    assert.ok(requests.some((path) => path.endsWith(".js")));
+    assert.equal(
+      requests.some((path) => isPDF(path) || isOCR(path)),
+      false,
+    );
+  });
+  test("PDF download failure leaves the home page usable and allows retry", async (t) => {
+    const { page, requests } = await openApp(t);
+    await page.route("**/*.wasm", (route) => route.abort(), { times: 1 });
+    const demo = page.getByText("Ver ejemplo", { exact: true });
+    await demo.click();
+    await page.getByRole("alert").getByRole("button").click();
+    await demo.click();
+    await page.getByTitle("Patagonia", { exact: true }).waitFor();
+    assert.equal(requests.filter((url) => url.endsWith(".wasm")).length, 2);
+    assert.equal(requests.some(isOCR), false);
+  });
+}
