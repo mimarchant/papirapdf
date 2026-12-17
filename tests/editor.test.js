@@ -7,7 +7,7 @@ import {
   exportPdf,
   measure,
   replaceText,
-} from "../src/pdf.js";
+} from "../src/pdf.ts";
 const doc = source(demo());
 function page(index = 0, source = 0) {
   return { index, source, rotation: 0, marks: [] };
@@ -74,7 +74,7 @@ test("replacement spans pages, and never mutates the input", () => {
     /margen/,
   );
 });
-import { dragGroup, resizeImage } from "../src/geometry.js";
+import { dragGroup, resizeImage } from "../src/geometry.ts";
 test("moving an image and text preserves spacing, snapping the group to center", () => {
   const items = [
     { x: 0, y: 0, w: 100, h: 120, type: "image" },
@@ -90,4 +90,58 @@ test("moving an image and text preserves spacing, snapping the group to center",
   const r = resizeImage(items[0], 350, 450, { width: 200, height: 300 });
   assert.equal(r.w, 200);
   assert.equal(r.h, 240);
+});
+
+import mu from "mupdf";
+import { imagePdf } from "../src/pdf.ts";
+import { defaults } from "../src/model.ts";
+
+test("matches a WinAnsi font and retains the original face after replacement", () => {
+  const old = read(doc).find((l) => l.text === "Patagonia");
+  assert.ok(old.resource);
+  assert.ok(old.codes.includes("P"));
+  const item = page();
+  item.marks.push({ ...old, original: old, type: "text", text: "Patago" });
+  const after = read(source(exportPdf([doc], [item], defaults)));
+  const line = after.find((l) => l.text === "Patago");
+  assert.equal(line.fontName, "Times-Bold");
+  assert.equal(line.size, old.size);
+  assert.equal(line.color, old.color);
+});
+test("stamps and numbers the selection in output order, keeping originals intact", () => {
+  const items = [{ ...page(2), rotation: 90 }, page(0)];
+  const result = source(
+    exportPdf([doc], items, {
+      ...defaults,
+      watermark: "BORRADOR",
+      numbering: true,
+    }),
+  );
+  assert.equal(result.count, 2);
+  for (let i = 0; i < 2; i++) {
+    const lines = read(result, page(i)).map((l) => l.text.replaceAll(" ", ""));
+    assert.ok(lines.includes("BORRADOR"));
+    assert.ok(lines.includes(i + 1 + "/2"));
+  }
+  assert.ok(!read(doc).some((l) => l.text === "BORRADOR"));
+  assert.throws(() => exportPdf([doc], [], defaults), /al menos una/);
+});
+test("imports an image at its aspect ratio and reduces large RGB streams on request", () => {
+  const pix = new mu.Pixmap(mu.ColorSpace.DeviceRGB, [0, 0, 600, 300], false);
+  const data = pix.getPixels();
+  let x = 37;
+  for (let i = 0; i < data.length; i++) {
+    x = (Math.imul(1664525, x) + 1013904223) >>> 0;
+    data[i] = x >>> 24;
+  }
+  const photo = source(imagePdf(pix.asPNG().slice()));
+  pix.destroy();
+  const full = exportPdf([photo], [page()], defaults);
+  const small = exportPdf([photo], [page()], {
+    ...defaults,
+    compression: "small",
+  });
+  assert.ok(small.length < full.length);
+  const { width, height } = preview(source(small), page(), 120);
+  assert.equal(width / height, 2);
 });

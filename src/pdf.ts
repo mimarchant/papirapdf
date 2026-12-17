@@ -1,6 +1,24 @@
-import mu from "mupdf";
+import mu, {
+  type PDFPage,
+  type PDFObject,
+  type PDFDocument,
+  type Font,
+} from "mupdf";
+import {
+  type Source,
+  type Mark,
+  type Line,
+  type Page,
+  type Settings,
+  type TextMark,
+  type Preview,
+  encode,
+  latin,
+  defaults,
+  families,
+} from "./model.ts";
 
-export function source(bytes) {
+export function source(bytes: Uint8Array<ArrayBuffer>): Source {
   const doc = new mu.PDFDocument(bytes);
   try {
     if (doc.needsPassword()) throw Error("Elige un PDF sin contraseña.");
@@ -12,12 +30,12 @@ export function source(bytes) {
   }
 }
 
-const fonts = new Map();
-function font(name) {
+const fonts = new Map<string, Font>();
+function font(name: string): Font {
   if (!fonts.has(name)) fonts.set(name, new mu.Font(name));
-  return fonts.get(name);
+  return fonts.get(name)!;
 }
-function family(f) {
+function family(f: Font) {
   const name = f.isMono() ? "Courier" : f.isSerif() ? "Times" : "Helvetica";
   const style =
     (f.isBold() ? "Bold" : "") +
@@ -25,20 +43,7 @@ function family(f) {
   return style ? name + "-" + style : name === "Times" ? "Times-Roman" : name;
 }
 
-const cp1252 = Array.from(
-  new TextDecoder("windows-1252").decode(
-    Uint8Array.from({ length: 256 }, (_, i) => i),
-  ),
-);
-function encode(text) {
-  return Array.from(text, (ch) => {
-    const code = cp1252.indexOf(ch);
-    if (code < 32)
-      throw Error("Carácter no compatible con la fuente latina: " + ch);
-    return code.toString(16).padStart(2, "0");
-  }).join("");
-}
-export function measure(text, face, size) {
+export function measure(text: string, face: string, size: number) {
   encode(text);
   const f = font(face);
   return Array.from(text).reduce(
@@ -46,7 +51,7 @@ export function measure(text, face, size) {
     0,
   );
 }
-const hex = (rgb) =>
+const hex = (rgb: number[]) =>
   "#" +
   rgb
     .slice(0, 3)
@@ -56,28 +61,46 @@ const hex = (rgb) =>
         .padStart(2, "0"),
     )
     .join("");
-const color = (hex) =>
+const color = (hex: string) =>
   hex
     .slice(1)
-    .match(/../g)
+    .match(/../g)!
     .map((s) => parseInt(s, 16) / 255)
     .join(" ");
-function readLines(page) {
+function readLines(page: PDFPage) {
   const s = page.toStructuredText("preserve-whitespace");
-  const lines = [];
-  let line;
+  const lines: Line[] = [];
+  let line: Line | null;
   try {
     s.walk({
       beginLine(box, mode, dir) {
         line =
           mode === 0 && dir[0] > 0.999
-            ? { box, text: "", id: lines.length }
+            ? {
+                box,
+                text: "",
+                id: lines.length,
+                x: 0,
+                y: 0,
+                size: 0,
+                face: "",
+                color: "#000000",
+              }
             : null;
       },
       onChar(c, [x, y], f, size, q, rgb) {
         if (!line) return;
         if (!line.face && c.trim())
-          Object.assign(line, { x, y, face: family(f), size, color: hex(rgb) });
+          Object.assign(line, {
+            x,
+            y,
+            face: family(f),
+            fontName: f.getName(),
+            size,
+            color: hex(rgb),
+          });
+        if (c.trim() && line.fontName !== f.getName())
+          line.fontName = undefined;
         line.text += c;
       },
       endLine() {
@@ -90,43 +113,91 @@ function readLines(page) {
   } finally {
     s.destroy();
   }
+  // Only reuse a simple, unambiguous WinAnsi font. Subsets are limited
+  // to characters already seen with that face, never guessed glyph IDs.
+  const resources = page.getObject().getInheritable("Resources").get("Font");
+  if (resources.isDictionary())
+    resources.forEach((obj, key) => {
+      const name = obj.get("BaseFont").asName();
+      if (
+        !name ||
+        obj.get("Encoding").asName() !== "WinAnsiEncoding" ||
+        !["Type1", "TrueType"].includes(obj.get("Subtype").asName())
+      )
+        return;
+      const matches = lines.filter((l) => l.fontName === name);
+      const codes = [...new Set(matches.map((l) => l.text).join(""))].join("");
+      for (const line of matches) {
+        line.resource = String(key);
+        line.codes = codes;
+      }
+    });
   return lines;
 }
 
-function copyDict(doc, old) {
+function copyDict(doc: PDFDocument, old: PDFObject) {
   const obj = doc.newDictionary();
   if (old.isDictionary()) old.forEach((val, key) => obj.put(key, val));
   return obj;
 }
-function addLayer(doc, page, marks) {
+function addLayer(
+  doc: PDFDocument,
+  page: PDFPage,
+  marks: Mark[],
+  originalFonts = new Map<string, PDFObject>(),
+) {
   if (!marks.length) return;
   const obj = page.getObject();
   const resources = copyDict(doc, obj.getInheritable("Resources"));
   obj.put("Resources", resources);
   for (const type of ["Font", "XObject", "ExtGState"])
     resources.put(type, copyDict(doc, resources.get(type)));
-  const put = (type, value) => {
+  const put = (type: string, value: unknown) => {
     const dict = resources.get(type);
     let i = 0;
     while (!dict.get("Papira" + i).isNull()) i++;
     dict.put("Papira" + i, value);
     return "/Papira" + i;
   };
-  const faces = new Map();
+  const faces = new Map<string, string>();
   const cmds = ["q", mu.Matrix.invert(page.getTransform()).join(" ") + " cm"];
   for (const m of marks) {
-    const { x, y, w, h } = m;
+    const { x, y, w, h } = m.type === "ink" ? { x: 0, y: 0, w: 0, h: 0 } : m;
     cmds.push("q");
     if (m.type === "text") {
-      if (!faces.has(m.face))
+      if (m.opacity) cmds.push(put("ExtGState", { ca: m.opacity }) + " gs");
+      const old = m.original;
+      const original =
+        old?.resource &&
+        old.face === m.face &&
+        [...m.text].every((c) => old.codes?.includes(c))
+          ? originalFonts.get(old.resource)
+          : undefined;
+      const id = original ? "original-" + old?.resource : m.face;
+      if (!faces.has(id))
         faces.set(
-          m.face,
-          put("Font", doc.addSimpleFont(font(m.face), "Latin")),
+          id,
+          put("Font", original || doc.addSimpleFont(font(m.face), "Latin")),
         );
+      // Preserve the source's horizontal proportions for substitute fonts.
+      let scale = 1;
+      if (!original && old?.face === m.face) {
+        try {
+          const base = measure(old.text, m.face, old.size);
+          if (base > 0)
+            scale = Math.min(
+              1.15,
+              Math.max(0.85, (old.box[2] - old.box[0]) / base),
+            );
+        } catch {
+          /* non-Latin original */
+        }
+      }
       cmds.push(
         color(m.color) + " rg",
         "BT",
-        faces.get(m.face) + " " + m.size + " Tf",
+        faces.get(id) + " " + m.size + " Tf",
+        scale * 100 + " Tz",
       );
       m.text
         .split("\n")
@@ -178,13 +249,21 @@ function addLayer(doc, page, marks) {
 
 // Erase the glyphs first, then write the replacements as selectable PDF text.
 // Keep graphics and images underneath the line intact.
-function apply(doc, page, item) {
-  const edits = item.marks.filter((m) => m.original);
+function apply(doc: PDFDocument, page: PDFPage, item: Pick<Page, "marks">) {
+  const edits = item.marks.filter(
+    (m): m is TextMark => m.type === "text" && !!m.original,
+  );
+  const saved = new Map<string, PDFObject>();
   if (edits.length) {
+    const fonts = page.getObject().getInheritable("Resources").get("Font");
+    for (const edit of edits) {
+      const key = edit.original?.resource;
+      if (key && !fonts.get(key).isNull()) saved.set(key, fonts.get(key));
+    }
     if (page.getAnnotations().some((a) => a.getType() === "Redact"))
       throw Error("La página ya contiene marcas de censura pendientes.");
     for (const m of edits) {
-      const [x, y, right, bottom] = m.original.box;
+      const [x, y, right, bottom] = m.original!.box;
       const mid = (y + bottom) / 2;
       const band = Math.min(1, (bottom - y) * 0.15);
       page
@@ -197,10 +276,16 @@ function apply(doc, page, item) {
     doc,
     page,
     item.marks.filter((m) => m.type !== "text" || m.text),
+    saved,
   );
 }
 
-export function preview(src, item, limit = 1750, detect = true) {
+export function preview(
+  src: Source,
+  item: Pick<Page, "index" | "marks">,
+  limit = 1750,
+  detect = true,
+): Preview {
   const doc = new mu.PDFDocument(src.bytes);
   let p, pix;
   try {
@@ -228,9 +313,18 @@ export function preview(src, item, limit = 1750, detect = true) {
   }
 }
 
-export function exportPdf(sources, items, optimize) {
+export function exportPdf(
+  sources: Source[],
+  items: Page[],
+  optimize: boolean | Settings,
+) {
+  if (!items.length) throw Error("Selecciona al menos una página.");
+  const opts: Settings =
+    typeof optimize === "boolean"
+      ? { ...defaults, compression: optimize ? "optimized" : "normal" }
+      : optimize;
   const doc = new mu.PDFDocument(sources[0].bytes);
-  const extra = new Map(),
+  const extra = new Map<number, PDFDocument>(),
     order = [];
   try {
     for (const item of items) {
@@ -242,7 +336,7 @@ export function exportPdf(sources, items, optimize) {
             new mu.PDFDocument(sources[item.source].bytes),
           );
         index = doc.countPages();
-        doc.graftPage(-1, extra.get(item.source), item.index);
+        doc.graftPage(-1, extra.get(item.source)!, item.index);
       }
       order.push(index);
       const p = doc.loadPage(index);
@@ -262,8 +356,19 @@ export function exportPdf(sources, items, optimize) {
     }
     if (order.length !== doc.countPages() || order.some((n, i) => n !== i))
       doc.rearrangePages(order);
+    const images = new Map<number, PDFObject>();
+    for (let i = 0; i < order.length; i++) {
+      const page = doc.loadPage(i);
+      try {
+        if (opts.compression === "small") compressImages(doc, page, images);
+        if (opts.watermark || opts.numbering)
+          stamp(doc, page, opts, i + 1, order.length);
+      } finally {
+        page.destroy();
+      }
+    }
     const buf = doc.saveToBuffer(
-      optimize
+      opts.compression !== "normal"
         ? "garbage=4,compress,compress-images,compress-fonts"
         : "garbage=2,compress",
     );
@@ -278,7 +383,7 @@ export function exportPdf(sources, items, optimize) {
   }
 }
 
-export function demo(landscape) {
+export function demo(landscape?: Uint8Array<ArrayBuffer>) {
   const doc = new mu.PDFDocument();
   const chapters = [
     [
@@ -318,13 +423,23 @@ export function demo(landscape) {
     );
     const p = doc.loadPage(n);
     const t = (
-      text,
-      y,
-      size,
+      text: string,
+      y: number,
+      size: number,
       face = "Helvetica",
       color = "#173730",
       x = 44,
-    ) => ({ type: "text", x, y, text, size, face, color });
+    ): TextMark => ({
+      type: "text",
+      x,
+      y,
+      text,
+      size,
+      face,
+      color,
+      w: 0,
+      h: 0,
+    });
     addLayer(doc, p, [
       t("R U T A S    /    C H I L E", 44, 10, "Helvetica-Bold"),
       t(
@@ -337,7 +452,16 @@ export function demo(landscape) {
       ),
       t(title, 130, 60, "Times-Bold"),
       ...(landscape
-        ? [{ type: "image", x: 44, y: 157, w: 507, h: 222, bytes: landscape }]
+        ? [
+            {
+              type: "image" as const,
+              x: 44,
+              y: 157,
+              w: 507,
+              h: 222,
+              bytes: landscape,
+            },
+          ]
         : []),
       t(heading, 429, 26, "Times-Bold"),
       t(a, 466, 14),
@@ -356,7 +480,12 @@ export function demo(landscape) {
   return bytes;
 }
 
-export function replaceText(sources, items, query, value) {
+export function replaceText(
+  sources: Source[],
+  items: Page[],
+  query: string,
+  value: string,
+) {
   if (!query.trim()) throw Error("Escribe el texto que quieres encontrar.");
   let count = 0;
   const list = items.map((item, i) => {
@@ -367,8 +496,11 @@ export function replaceText(sources, items, query, value) {
       const width = pg.getBounds()[2];
       const marks = item.marks.slice();
       const editable = readLines(pg)
-        .filter((l) => !marks.some((m) => m.original?.id === l.id))
-        .map((l) => ({ ...l, type: "text", original: l }));
+        .filter(
+          (l) =>
+            !marks.some((m) => m.type === "text" && m.original?.id === l.id),
+        )
+        .map((l) => ({ ...l, type: "text" as const, original: l, w: 0, h: 0 }));
       for (const m of [...marks, ...editable]) {
         if (m.type !== "text" || !m.text.includes(query)) continue;
         const parts = m.text.split(query);
@@ -408,4 +540,144 @@ export function replaceText(sources, items, query, value) {
     }
   });
   return { list, count };
+}
+
+function compressImages(
+  doc: PDFDocument,
+  page: PDFPage,
+  cache: Map<number, PDFObject>,
+) {
+  const root = page.getObject();
+  const resources = copyDict(doc, root.getInheritable("Resources"));
+  const xObjects = copyDict(doc, resources.get("XObject"));
+  resources.put("XObject", xObjects);
+  root.put("Resources", resources);
+  const changes = new Map<string, PDFObject>();
+  xObjects.forEach((ref, key) => {
+    const space = ref.get("ColorSpace");
+    const rgb =
+      space.asName() === "DeviceRGB" ||
+      (space.isArray() &&
+        space.get(0).asName() === "ICCBased" &&
+        space.get(1, "N").asNumber() === 3);
+    if (
+      ref.get("Subtype").asName() !== "Image" ||
+      !rgb ||
+      !ref.get("SMask").isNull() ||
+      !ref.get("Mask").isNull() ||
+      !ref.get("Decode").isNull() ||
+      !ref.isIndirect()
+    )
+      return;
+    const id = ref.asIndirect();
+    if (cache.has(id)) {
+      changes.set(String(key), cache.get(id)!);
+      return;
+    }
+    const pixels = ref.get("Width").asNumber() * ref.get("Height").asNumber();
+    if (pixels < 100000 || pixels > 24000000) return;
+    const img = doc.loadImage(ref);
+    try {
+      const pix = img.toPixmap();
+      try {
+        const jpeg = pix.asJPEG(62).slice();
+        if (jpeg.length >= ref.get("Length").asNumber()) return;
+        const compressed = new mu.Image(jpeg);
+        try {
+          const replacement = doc.addImage(compressed);
+          changes.set(String(key), replacement);
+          cache.set(id, replacement);
+        } finally {
+          compressed.destroy();
+        }
+      } finally {
+        pix.destroy();
+      }
+    } finally {
+      img.destroy();
+    }
+  });
+  changes.forEach((ref, key) => xObjects.put(key, ref));
+}
+
+function stamp(
+  doc: PDFDocument,
+  page: PDFPage,
+  opts: Settings,
+  n: number,
+  total: number,
+) {
+  const [, , w, h] = page.getBounds();
+  const entries: TextMark[] = [];
+  if (opts.watermark) {
+    const text = opts.watermark;
+    const size = Math.min(
+      64,
+      (w * 0.78) / measure(text, "Helvetica-Bold", 1),
+      h * 0.24,
+    );
+    entries.push({
+      type: "text",
+      text,
+      face: "Helvetica-Bold",
+      size,
+      x: (w - measure(text, "Helvetica-Bold", size)) / 2,
+      y: h / 2 + size * 0.32,
+      w,
+      h,
+      color: "#444444",
+      opacity: 0.22,
+    });
+  }
+  if (opts.numbering) {
+    const text = n + " / " + total;
+    const size = Math.min(11, h * 0.05, w * 0.05);
+    entries.push({
+      type: "text",
+      text,
+      face: "Helvetica",
+      size,
+      x: (w - measure(text, "Helvetica", size)) / 2,
+      y: h - size,
+      w,
+      h,
+      color: "#29322f",
+    });
+  }
+  addLayer(doc, page, entries);
+}
+export function imagePdf(bytes: Uint8Array<ArrayBuffer>) {
+  const doc = new mu.PDFDocument(),
+    image = new mu.Image(bytes);
+  try {
+    const w = image.getWidth(),
+      h = image.getHeight(),
+      s = Math.min(1, 842 / Math.max(w, h));
+    doc.insertPage(
+      -1,
+      doc.addPage(
+        [0, 0, w * s, h * s],
+        0,
+        { XObject: { Photo: doc.addImage(image) } },
+        "q " + w * s + " 0 0 " + h * s + " 0 0 cm /Photo Do Q",
+      ),
+    );
+    const data = doc.saveToBuffer("compress");
+    try {
+      return data.asUint8Array().slice();
+    } finally {
+      data.destroy();
+    }
+  } finally {
+    doc.destroy();
+    image.destroy();
+  }
+}
+export function metrics() {
+  return Object.fromEntries(
+    families.map((name) => [
+      name,
+      latin.map((c, i) => (i < 32 ? 0 : measure(c, name, 1))),
+    ]),
+  );
 }

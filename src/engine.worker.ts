@@ -1,0 +1,39 @@
+import { expose, transfer } from "comlink";
+import {
+  demo,
+  source,
+  preview,
+  replaceText,
+  exportPdf,
+  imagePdf,
+  metrics,
+} from "./pdf";
+import type { Page, Source, Settings } from "./model";
+
+const engine = {
+  metrics,
+  load(bytes: Uint8Array<ArrayBuffer>, kind: "pdf" | "image" | "demo") {
+    const src = source(
+      kind === "demo"
+        ? demo(bytes)
+        : kind === "image"
+          ? imagePdf(bytes)
+          : bytes,
+    );
+    return transfer(src, [src.bytes.buffer]);
+  },
+  render(src: Source, item: Page, limit: number, detect: boolean) {
+    const result = preview(src, item, limit, detect);
+    return transfer(result, [result.png.buffer]);
+  },
+  replaceText,
+  export(sources: Source[], items: Page[], options: Settings, png: boolean) {
+    const bytes = exportPdf(sources, items, options);
+    const result = png
+      ? preview(source(bytes), { index: 0, marks: [] }, 2400, false).png
+      : bytes;
+    return transfer(result, [result.buffer]);
+  },
+};
+export type Engine = typeof engine;
+expose(engine);

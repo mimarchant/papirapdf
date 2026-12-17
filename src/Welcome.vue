@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import {
   ArrowRight,
   ArrowUpRight,
@@ -13,14 +13,15 @@ import {
   Italic,
   Underline,
   ChevronDown,
-  AlignLeft,
+  Images,
+  ScanText,
   FolderOpen,
   Trash2,
   Play,
 } from "@lucide/vue";
 import { landscape } from "./art";
 import { ref } from "vue";
-defineProps(["draft"]);
+defineProps<{ draft?: string }>();
 const emit = defineEmits(["open", "demo", "drop", "resume", "discard"]);
 const over = ref(false);
 const features = [
@@ -28,7 +29,9 @@ const features = [
   ["split", FileOutput, "Extraer páginas", "Crea un PDF con tu selección."],
   ["sign", PenTool, "Firmar PDF", "Dibuja tu firma a mano."],
   ["replace", Replace, "Reemplazar texto", "Cambia palabras en todo el PDF."],
-];
+  ["photos", Images, "Imágenes a PDF", "Una página por foto."],
+  ["ocr", ScanText, "Reconocer texto", "Extrae texto de un escaneo."],
+] as const;
 </script>
 <template>
   <main
@@ -36,11 +39,11 @@ const features = [
     @dragleave.self="over = false"
     @drop.prevent="
       over = false;
-      emit('drop', [...$event.dataTransfer.files]);
+      emit('drop', [...$event.dataTransfer!.files]);
     "
   >
     <div class="dropoverlay" v-if="over" @dragleave="over = false">
-      Suelta tus PDF aquí
+      Suelta tus PDF o imágenes aquí
     </div>
     <section class="hero">
       <div class="intro">
