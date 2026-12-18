@@ -2,6 +2,7 @@ import { defineConfig, normalizePath } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { build } from "esbuild";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,7 +50,27 @@ export default defineConfig(({ mode }) => {
   const offline = mode === "offline";
   return {
     assetsInclude: ["**/*.traineddata.gz"],
-    plugins: [localEngine(), vue(), offline && viteSingleFile()],
+    plugins: [
+      localEngine(),
+      vue(),
+      offline && viteSingleFile(),
+      {
+        name: "papira-icon",
+        transformIndexHtml() {
+          const href = offline
+            ? "data:image/svg+xml," +
+              encodeURIComponent(readFileSync("public/favicon.svg", "utf8"))
+            : "/favicon.svg";
+          return [
+            {
+              tag: "link",
+              attrs: { rel: "icon", type: "image/svg+xml", href },
+            },
+          ];
+        },
+      },
+    ],
+    appType: mode === "production" ? "mpa" : "spa",
     publicDir: offline ? false : "public",
     build: { target: "esnext", outDir: offline ? "dist-offline" : "dist" },
   };

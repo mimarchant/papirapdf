@@ -13,6 +13,8 @@ Abre la [web de Papira](https://papirapdf.mimarchtt.workers.dev/) o genera el ar
 5. En la columna izquierda puedes unir documentos y rotar, eliminar o reordenar páginas. En móvil se abre desde el primer icono de la barra.
 6. Ctrl o Cmd + Z deshace el cambio. Añade Mayús para rehacer. El historial abarca los últimos 60 cambios de la sesión. Usa Ctrl o Cmd + S o **Descargar** para elegir entre PDF completo, páginas específicas (por ejemplo 3, 1-2) o PNG de la página actual. El original permanece intacto.
 
+En pantallas pequeñas, la barra del editor muestra **Editar**, **Texto** e **Imagen**. Abre **Más** para resaltar, dibujar, firmar, cubrir, reconocer texto o buscar y reemplazar.
+
 ## Imágenes, OCR y exportación
 
 - **Imágenes a PDF** crea una página por cada PNG, JPEG o WebP. Puedes ordenarlas con el panel de páginas antes de descargar.
@@ -53,6 +55,10 @@ npm run dev
 | HTML para abrir sin conexión | `npm run build:offline` | `dist-offline/index.html` |
 
 Ambos comandos verifican los tipos. Para probar la web compilada, usa `npm run preview`. Publica **todo el contenido de `dist/`**, incluidos `assets/` y `_headers`. El HTML de la web requiere un servidor HTTP.
+
+La compilación web genera la portada y diez guías con enlaces directos a cada herramienta. Entra en una guía desde **Ver guía** o usa el botón de la tarjeta para elegir un archivo directamente. El HTML autónomo conserva los accesos directos sin enlaces a otras páginas.
+
+Las rutas y los textos están en `src/tools.ts`. El script `scripts/prerender.mjs` genera el HTML estático, los metadatos sociales, los datos estructurados, el sitemap y robots.txt. Si cambias de dominio, actualiza la constante `origin` del script y vuelve a compilar. Las vistas previas apuntan a las URL canónicas de producción.
 
 La portada web carga la interfaz, los estilos y las fuentes. Al abrir un archivo, cargar el ejemplo o recuperar un borrador, descarga MuPDF e inicia un único trabajador para la sesión. Tesseract y el modelo en español se cargan al pedir OCR. Los archivos del usuario se procesan en el navegador.
 

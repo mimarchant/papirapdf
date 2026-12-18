@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { readFile } from "node:fs/promises";
-import { source, preview } from "../src/pdf.ts";
+import { demo, source, preview } from "../src/pdf.ts";
 
 const offline = process.argv.includes("--offline");
 let url = new URL("../dist-offline/index.html", import.meta.url).href;
@@ -210,6 +210,90 @@ if (!offline) {
     await demo.click();
     await page.getByTitle("Patagonia", { exact: true }).waitFor();
     assert.equal(requests.filter((url) => url.endsWith(".wasm")).length, 2);
+    assert.equal(requests.some(isOCR), false);
+  });
+}
+
+test("mobile toolbar fits narrow screens and exposes secondary actions", async (t) => {
+  const { page } = await openApp(t);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByText("Probar con un ejemplo", { exact: true }).click();
+  await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    assert.ok(
+      await page
+        .locator(".tools")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    const more = page.getByRole("button", { name: "Más herramientas" });
+    await more.click();
+    const menu = page.getByRole("dialog", { name: "Más herramientas" });
+    await menu.getByRole("button", { name: "OCR" }).waitFor();
+    const sign = menu.getByRole("button", { name: "Firmar", exact: true });
+    await sign.click();
+    await menu.waitFor({ state: "hidden" });
+    await more.click();
+    assert.equal(await sign.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+  }
+});
+
+if (!offline) {
+  test("sitemap exposes pre-rendered pages with unique metadata and working editor shortcuts", async (t) => {
+    const { page, requests } = await openApp(t);
+    const get = async (path) => {
+      const response = await page.request.get(new URL(path, url).href);
+      assert.equal(response.status(), 200, path);
+      return response.text();
+    };
+    const sitemap = await get("/sitemap.xml");
+    const links = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+      (m) => new URL(m[1]),
+    );
+    assert.equal(links.length, 11);
+    assert.ok(
+      (await get("/robots.txt")).includes(links[0].origin + "/sitemap.xml"),
+    );
+    const titles = new Set(),
+      descriptions = new Set();
+    const home = await get("/");
+    for (const link of links) {
+      const html = await get(link.pathname);
+      assert.match(html, /<h1[^>]*>[^<]+/);
+      if (link.pathname !== "/")
+        assert.ok(home.includes('href="' + link.pathname + '"'), link.pathname);
+      assert.ok(html.includes('rel="canonical" href="' + link.href + '"'));
+      const data = JSON.parse(
+        html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
+      );
+      assert.ok(
+        data["@graph"].some((item) => item["@type"] === "WebApplication"),
+      );
+      assert.ok(
+        html.includes(
+          'property="og:image" content="' + link.origin + '/papira.jpg"',
+        ),
+      );
+      titles.add(html.match(/<title>([^<]+)<\/title>/)[1]);
+      descriptions.add(html.match(/name="description" content="([^"]+)"/)[1]);
+    }
+    assert.equal(titles.size, links.length);
+    assert.equal(descriptions.size, links.length);
+    await page.goto(new URL("/numerar-pdf/", url).href);
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Abrir PDF", exact: true }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "ejemplo.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from(demo()),
+    });
+    const checkbox = page.getByRole("checkbox", { name: /Numerar páginas/ });
+    await checkbox.waitFor();
+    assert.ok(await checkbox.isChecked());
     assert.equal(requests.some(isOCR), false);
   });
 }
