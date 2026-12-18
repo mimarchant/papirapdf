@@ -10,13 +10,17 @@ const range = ref(""),
   mode = ref("all"),
   rangeError = ref(""),
   saving = ref(false);
+const watermarkField = ref<HTMLInputElement>(),
+  compressionField = ref<HTMLSelectElement>();
 const settings = ref({ ...defaults });
 function open(value = "all") {
-  mode.value = value;
+  mode.value = value === "range" || value === "png" ? value : "all";
   range.value = String(doc.index + 1);
   rangeError.value = "";
-  settings.value = { ...defaults };
+  settings.value = { ...defaults, numbering: value === "number" };
   exporting.value?.showModal();
+  if (value === "watermark") watermarkField.value?.focus();
+  if (value === "compress") compressionField.value?.focus();
 }
 defineExpose({ open });
 async function download() {
@@ -91,7 +95,10 @@ async function download() {
       /></label>
       <template v-if="mode !== 'png'">
         <label
-          >Compresión<select v-model="settings.compression">
+          >Compresión<select
+            ref="compressionField"
+            v-model="settings.compression"
+          >
             <option value="normal">Básica</option>
             <option value="optimized">Optimizada · sin pérdida</option>
             <option value="small">Alta · recomprimir imágenes</option>
@@ -103,6 +110,7 @@ async function download() {
         </p>
         <label
           >Marca de agua<input
+            ref="watermarkField"
             v-model="settings.watermark"
             maxlength="70"
             placeholder="Opcional, por ejemplo BORRADOR"

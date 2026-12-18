@@ -44,6 +44,7 @@ import {
   Check,
   PanelLeft,
   Square,
+  Ellipsis,
 } from "@lucide/vue";
 import { engine, measure, prepareEngine } from "./engine";
 import { useDocument } from "./document";
@@ -65,6 +66,9 @@ import {
 import ExportDialog from "./ExportDialog.vue";
 import OcrDialog from "./OcrDialog.vue";
 import { ScanText } from "@lucide/vue";
+import type { ToolPage } from "./tools";
+defineProps<{ landing?: ToolPage }>();
+const more = ref<HTMLDialogElement>();
 const store = useDocument();
 const { sources, history, future, pages, index, page, title } =
   storeToRefs(store);
@@ -76,7 +80,7 @@ const err = ref(""),
   selected = ref<number[]>([]),
   tool = ref("edit"),
   zoom = ref(100),
-  side = ref(window.innerWidth > 850);
+  side = ref(false);
 const pdfInput = ref<HTMLInputElement>(),
   imageInput = ref<HTMLInputElement>(),
   surface = ref<HTMLElement>(),
@@ -251,6 +255,7 @@ async function open(files: (File | "demo")[]) {
     pending.value = "edit";
     await nextTick();
     if (id === "ocr") ocr.value?.open();
+    if (["compress", "watermark", "number"].includes(id)) exportMenu(id);
     if (id === "split") exportMenu("range");
     if (id === "replace") openSearch();
     if (id === "sign") action("sign");
@@ -648,16 +653,28 @@ function key(e: KeyboardEvent) {
     tool.value = "edit";
   }
 }
-const narrow = window.matchMedia("(max-width:850px)");
+const narrow = import.meta.env.SSR
+  ? { matches: false }
+  : window.matchMedia("(max-width:850px)");
 function syncSide() {
+  more.value?.close();
   side.value = !narrow.matches;
   panel.value = !narrow.matches || !!edit.value;
 }
-narrow.addEventListener("change", syncSide);
-onUnmounted(() => narrow.removeEventListener("change", syncSide));
-window.addEventListener("keydown", key);
-onUnmounted(() => window.removeEventListener("keydown", key));
-
+if ("addEventListener" in narrow) {
+  const media = narrow;
+  media.addEventListener("change", syncSide);
+  window.addEventListener("keydown", key);
+  onUnmounted(() => {
+    media.removeEventListener("change", syncSide);
+    window.removeEventListener("keydown", key);
+  });
+  syncSide();
+}
+function onDrop(files: File[], id: string) {
+  pending.value = id;
+  open(files);
+}
 const pending = ref("edit"),
   help = ref<HTMLDialogElement>(),
   search = ref<HTMLDialogElement>(),
@@ -848,9 +865,10 @@ async function resume() {
   }
 }
 watch(pages, storeSession);
-draftLabel()
-  .then((d) => (draft.value = d))
-  .catch(() => {});
+if (!import.meta.env.SSR)
+  draftLabel()
+    .then((d) => (draft.value = d))
+    .catch(() => {});
 watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
 </script>
 <template>
@@ -870,14 +888,19 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     @change="addImage"
   />
   <header :class="{ editor: page }">
-    <button class="logo" title="Inicio" @click="page && askClose()">
+    <a
+      class="logo"
+      :href="page || !landing ? '#' : '/'"
+      :aria-label="page ? 'Cerrar documento' : 'Papira, inicio'"
+      @click="page && ($event.preventDefault(), askClose())"
+    >
       <svg viewBox="0 0 44 44" aria-hidden="true">
         <path d="M3 9 38 2 26 39 15 24 7 28Z" fill="#ff694c" />
         <path d="M3 9 38 2 15 24Z" fill="#ff937b" />
         <path d="M15 24 38 2 18 30 12 39Z" fill="#a83023" />
         <path d="m15 24 11 15 6-20 6-17Z" fill="#f85231" /></svg
       >Papira
-    </button>
+    </a>
     <template v-if="page">
       <strong :title="title">{{ title }}</strong>
       <div class="group">
@@ -906,7 +929,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     </template>
     <template v-else>
       <button class="navlink" @click="demoClick">Ver ejemplo</button>
-      <a class="navlink" href="#tools">Herramientas</a>
+      <a class="navlink jump-tools" href="#tools">Herramientas</a>
     </template>
     <button
       class="theme"
@@ -927,19 +950,18 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
   <Welcome
     v-if="!page"
     :draft="draft"
+    :landing="landing"
     @discard="discard"
     @resume="resume"
     @demo="demoClick"
-    @drop="
-      pending = 'edit';
-      open($event);
-    "
+    @drop="onDrop"
     @open="pick"
   />
   <article v-else>
-    <nav>
+    <nav aria-label="Herramientas del editor">
       <button
         title="Páginas"
+        :aria-expanded="side"
         @click="
           side = !side;
           if (narrow.matches) panel = false;
@@ -949,7 +971,8 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       </button>
       <div class="tools">
         <button
-          v-for="[id, label, icon] in tools"
+          v-for="([id, label, icon], i) in tools"
+          :class="{ secondary: i >= 3 }"
           :key="id"
           :disabled="!render"
           :aria-pressed="tool === id"
@@ -958,15 +981,28 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           <component :is="icon" />{{ label }}
         </button>
         <button
+          class="secondary"
           title="Reconocer texto en español"
           @click="finishEdit() && ocr?.open()"
         >
           <ScanText />OCR
         </button>
-        <button @click="openSearch"><Search />Reemplazar</button>
+        <button class="secondary" @click="openSearch">
+          <Search />Reemplazar
+        </button>
+        <button
+          class="more-tools"
+          :class="{ active: tools.slice(3).some(([id]) => id === tool) }"
+          aria-haspopup="dialog"
+          aria-label="Más herramientas"
+          @click="more?.showModal()"
+        >
+          <Ellipsis />Más
+        </button>
       </div>
       <button
         title="Propiedades"
+        :aria-expanded="panel"
         @click="
           panel = !panel;
           if (narrow.matches) side = false;
@@ -1283,6 +1319,61 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       </aside>
     </div>
   </article>
+  <dialog ref="more" class="tool-sheet" aria-labelledby="sheet-title">
+    <div class="heading">
+      <h2 id="sheet-title">Más herramientas</h2>
+      <button aria-label="Cerrar" @click="more?.close()"><X /></button>
+    </div>
+    <div class="sheet-grid">
+      <button
+        v-for="[id, label, icon] in tools.slice(3)"
+        :key="id"
+        :aria-pressed="tool === id"
+        :disabled="!render"
+        @click="
+          more?.close();
+          action(id);
+        "
+      >
+        <component :is="icon" />{{ label }}
+      </button>
+      <button
+        @click="
+          more?.close();
+          finishEdit() && ocr?.open();
+        "
+      >
+        <ScanText />OCR
+      </button>
+      <button
+        @click="
+          more?.close();
+          openSearch();
+        "
+      >
+        <Search />Reemplazar
+      </button>
+    </div>
+    <p>
+      OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o
+      guardarlo como TXT.
+    </p>
+    <div class="actions">
+      <button @click="dark = !dark">
+        <Sun v-if="dark" /><Moon v-else />{{
+          dark ? "Modo claro" : "Modo oscuro"
+        }}
+      </button>
+      <button
+        @click="
+          more?.close();
+          help?.showModal();
+        "
+      >
+        <CircleHelp />Ayuda
+      </button>
+    </div>
+  </dialog>
   <dialog ref="closing">
     <h2>¿Cerrar el documento?</h2>
     <p>

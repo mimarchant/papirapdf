@@ -1,5 +1,5 @@
-import landscape from "./patagonia.svg";
-export { landscape };
+import svg from "./patagonia.svg?raw";
+export const landscape = "data:image/svg+xml," + encodeURIComponent(svg);
 export async function artwork() {
   const img = new Image();
   img.src = landscape;

@@ -4,7 +4,7 @@
   "description": "Editor de PDF local en Vue 3",
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && vite build",
+    "build": "npm run typecheck && vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.js",
     "typecheck": "vue-tsc -p tsconfig.json --noEmit",
