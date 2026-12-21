@@ -5,6 +5,7 @@ import { X, Download } from "@lucide/vue";
 import { defaults, encode, message } from "./model";
 import { useDocument } from "./document";
 import { engine } from "./engine";
+const emit = defineEmits<{ downloadStarted: [] }>();
 const doc = useDocument();
 const exporting = ref<HTMLDialogElement>();
 const range = ref(""),
@@ -74,6 +75,7 @@ async function download() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     exporting.value?.close();
+    emit("downloadStarted");
   } catch (e) {
     rangeError.value = message(e);
   } finally {

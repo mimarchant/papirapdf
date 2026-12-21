@@ -1,3 +1,4 @@
+import { supportLinks } from "../src/support.ts";
 import { formFixture } from "./form-fixture.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -606,4 +607,76 @@ test("mobile drag handle moves pages without triggering a tap", async (t) => {
   await page
     .locator('.row[aria-pressed=true][aria-label="Página 1"]')
     .waitFor();
+});
+
+test("support is opt-in, bilingual and never required to download", async (t) => {
+  const { page } = await openApp(t);
+  const { loadEnv } = await import("vite");
+  const env = loadEnv("production", process.cwd());
+  const links = offline
+    ? []
+    : supportLinks({
+        paypal: env.VITE_PAYPAL_ME_URL,
+        mercadoPago: env.VITE_MERCADO_PAGO_URL,
+        sponsors: env.VITE_GITHUB_SPONSORS_URL,
+      });
+  const trigger = page.locator("header .support-trigger");
+  const invite = page.locator(".support-invite");
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  assert.equal(await trigger.count(), links.length ? 1 : 0);
+  if (links.length) {
+    for (const width of [320, 390, 540, 851, 1280]) {
+      await page.setViewportSize({ width, height: 820 });
+      assert.ok(
+        await page
+          .locator("header")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+    }
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Invítame un café" });
+    await dialog.waitFor();
+    const destinations = await dialog
+      .locator("a")
+      .evaluateAll((anchors) => anchors.map((a) => [a.href, a.target, a.rel]));
+    assert.deepEqual(
+      destinations,
+      links.map((p) => [p.href, "_blank", "noopener noreferrer"]),
+    );
+    await page.keyboard.press("Escape");
+    await btn("Switch to English").click();
+    await trigger.click();
+    await page.getByRole("dialog", { name: "Buy me a coffee" }).waitFor();
+    await btn("Close").click();
+    await btn("Cambiar a español").click();
+    await page.reload();
+  }
+  await btn("Ver ejemplo").click();
+  await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await btn("Descargar").click();
+  const exporting = page.locator("dialog[open]");
+  await exporting.locator("select").first().selectOption("range");
+  await exporting.getByPlaceholder("1, 3-5").fill("0");
+  await btn("Guardar copia").click();
+  await exporting.locator(".error").waitFor();
+  assert.equal(await invite.count(), 0);
+  await exporting.locator("select").first().selectOption("all");
+  const save = async () => {
+    const download = page.waitForEvent("download");
+    await btn("Guardar copia").click();
+    assert.match((await download).suggestedFilename(), /\.pdf$/);
+    await exporting.waitFor({ state: "hidden" });
+  };
+  await save();
+  if (links.length) {
+    await invite.getByRole("button", { name: "Cerrar aviso" }).click();
+    await btn("Más herramientas").click();
+    await btn("Invítame un café").click();
+    await page.getByRole("dialog", { name: "Invítame un café" }).waitFor();
+    await page.keyboard.press("Escape");
+    await btn("Descargar").click();
+    await save();
+  }
+  assert.equal(await invite.count(), 0);
 });
