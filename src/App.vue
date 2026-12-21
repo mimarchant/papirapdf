@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import CompareDialog from "./CompareDialog.vue";
+import LanguageButton from "./LanguageButton.vue";
+import { t } from "./i18n";
 import { draftLabel, readDraft, writeDraft, deleteDraft } from "./draft";
 import { dragGroup, resizeImage } from "./geometry";
 import { artwork } from "./art";
 import InstallApp from "./InstallApp.vue";
 import Welcome from "./Welcome.vue";
-import Thumbnail from "./Thumbnail.vue";
+import PageList from "./PageList.vue";
 import {
   toRaw,
   ref,
@@ -47,6 +50,8 @@ import {
   Square,
   Ellipsis,
   ListChecks,
+  Columns2,
+  LayoutGrid,
   ScanText,
 } from "@lucide/vue";
 import { engine, measure, prepareEngine } from "./engine";
@@ -80,6 +85,7 @@ function openFields(i = 0) {
   if (!render.value || !finishEdit()) return;
   formDialog.value?.open(render.value.fields, i);
 }
+const comparison = ref<InstanceType<typeof CompareDialog>>();
 const more = ref<HTMLDialogElement>();
 const store = useDocument();
 const { sources, history, future, pages, index, page, title } =
@@ -294,10 +300,11 @@ function close() {
   picked.value = -1;
   selected.value = [];
 }
-function movePage(delta: number) {
+function movePage(from: number, to: number) {
+  if (edit.value || to < 0 || to >= pages.value.length || from === to) return;
   const list = pages.value.slice();
-  list.splice(index.value + delta, 0, ...list.splice(index.value, 1));
-  commit(list, index.value + delta, "Reordenar páginas");
+  list.splice(to, 0, ...list.splice(from, 1));
+  commit(list, to, "Reordenar páginas");
 }
 function rotate() {
   commit(
@@ -843,7 +850,7 @@ function switchSave() {
   if (
     !autosave.value &&
     draft.value &&
-    !confirm("¿Reemplazar el borrador local anterior?")
+    !confirm(t("¿Reemplazar el borrador local anterior?"))
   )
     return;
   autosave.value = !autosave.value;
@@ -909,7 +916,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     <a
       class="logo"
       :href="page || !landing ? '#' : '/'"
-      :aria-label="page ? 'Cerrar documento' : 'Papira, inicio'"
+      :aria-label="page ? t('Cerrar documento') : t('Papira, inicio')"
       @click="page && ($event.preventDefault(), askClose())"
     >
       <svg viewBox="0 0 44 44" aria-hidden="true">
@@ -923,49 +930,68 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       <strong :title="title">{{ title }}</strong>
       <div class="group">
         <button
-          title="Deshacer"
+          :title="t('Deshacer')"
           :disabled="!history.length || !!edit"
           @click="undo()"
         >
           <Undo2 />
         </button>
         <button
-          title="Rehacer"
+          :title="t('Rehacer')"
           :disabled="!future.length || !!edit"
           @click="undo(true)"
         >
           <Redo2 />
         </button>
-        <button title="Historial" @click="finishEdit() && log?.showModal()">
+        <button
+          :title="t('Historial')"
+          @click="finishEdit() && log?.showModal()"
+        >
           <History />
         </button>
       </div>
-      <button class="primary" @click="exportMenu()">
-        <Download />Descargar
+      <button
+        class="compare-editor"
+        :title="t('Comparar PDF')"
+        @click="finishEdit() && comparison?.open(true)"
+      >
+        <Columns2 />{{ t("Comparar") }}
       </button>
-      <button title="Cerrar PDF" @click="askClose"><X /></button>
+      <button class="primary" @click="exportMenu()">
+        <Download />{{ t("Descargar") }}
+      </button>
+      <button :title="t('Cerrar PDF')" @click="askClose"><X /></button>
     </template>
     <template v-else>
-      <button class="navlink" @click="demoClick">Ver ejemplo</button>
-      <a class="navlink jump-tools" href="#tools">Herramientas</a>
+      <button class="navlink" @click="demoClick">{{ t("Ver ejemplo") }}</button>
+      <a
+        class="navlink jump-tools"
+        href="#tools"
+        :aria-label="t('Herramientas')"
+        ><LayoutGrid /><span>{{ t("Herramientas") }}</span></a
+      >
     </template>
     <InstallApp v-if="webBuild" :hidden="!!page" />
+    <LanguageButton />
     <button
       class="theme"
-      :title="dark ? 'Modo claro' : 'Modo oscuro'"
+      :title="dark ? t('Modo claro') : t('Modo oscuro')"
       @click="dark = !dark"
     >
       <Sun v-if="dark" /><Moon v-else />
     </button>
-    <button class="help" title="Ayuda" @click="help?.showModal()">
-      <CircleHelp /><span v-if="!page">Ayuda</span>
+    <button class="help" :title="t('Ayuda')" @click="help?.showModal()">
+      <CircleHelp /><span v-if="!page">{{ t("Ayuda") }}</span>
     </button>
   </header>
-  <div class="notice" v-if="notification" role="status">{{ notification }}</div>
-  <div v-if="err" role="alert">
-    {{ err }}<button @click="err = ''" aria-label="Cerrar aviso"><X /></button>
+  <div class="notice" v-if="notification" role="status">
+    {{ t(notification) }}
   </div>
-  <div v-if="busy" class="busy" role="status">{{ busy }}</div>
+  <div v-if="err" role="alert">
+    {{ t(err)
+    }}<button @click="err = ''" :aria-label="t('Cerrar aviso')"><X /></button>
+  </div>
+  <div v-if="busy" class="busy" role="status">{{ t(busy) }}</div>
   <Welcome
     v-if="!page"
     :draft="draft"
@@ -975,11 +1001,12 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     @demo="demoClick"
     @drop="onDrop"
     @open="pick"
+    @compare="comparison?.open()"
   />
   <article v-else>
-    <nav aria-label="Herramientas del editor">
+    <nav :aria-label="t('Herramientas del editor')">
       <button
-        title="Páginas"
+        :title="t('Páginas')"
         :aria-expanded="side"
         @click="
           side = !side;
@@ -997,30 +1024,30 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           :aria-pressed="tool === id"
           @click="action(id)"
         >
-          <component :is="icon" />{{ label }}
+          <component :is="icon" />{{ t(label) }}
         </button>
         <button
           class="secondary"
-          title="Reconocer texto en español"
+          :title="t('Reconocer texto en español')"
           @click="finishEdit() && ocr?.open()"
         >
           <ScanText />OCR
         </button>
         <button class="secondary" @click="openSearch">
-          <Search />Reemplazar
+          <Search />{{ t("Reemplazar") }}
         </button>
         <button
           class="more-tools"
           :class="{ active: tools.slice(3).some(([id]) => id === tool) }"
           aria-haspopup="dialog"
-          aria-label="Más herramientas"
+          :aria-label="t('Más herramientas')"
           @click="more?.showModal()"
         >
-          <Ellipsis />Más
+          <Ellipsis />{{ t("Más") }}
         </button>
       </div>
       <button
-        title="Propiedades"
+        :title="t('Propiedades')"
         :aria-expanded="panel"
         @click="
           panel = !panel;
@@ -1034,42 +1061,32 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       <aside class="pages" v-if="side">
         <div class="heading">
           <h3>
-            Páginas <small>{{ pages.length }}</small>
+            {{ t("Páginas") }} <small>{{ pages.length }}</small>
           </h3>
-          <button title="Ocultar páginas" @click="side = false"><X /></button>
-        </div>
-        <div class="list">
-          <button
-            v-for="(p, i) in pages"
-            class="row"
-            :key="p.key"
-            :aria-pressed="index === i"
-            @click="navigate(i)"
-          >
-            <Thumbnail :item="p" :source="sources[p.source]" /><span>{{
-              i + 1
-            }}</span>
+          <button :title="t('Ocultar páginas')" @click="side = false">
+            <X />
           </button>
         </div>
+        <PageList :disabled="!!edit" @navigate="navigate" @move="movePage" />
         <div class="group">
           <button
-            title="Subir página"
+            :title="t('Subir página')"
             :disabled="!index || !!edit"
-            @click="movePage(-1)"
+            @click="movePage(index, index - 1)"
           >
             <ArrowUp /></button
           ><button
-            title="Bajar página"
+            :title="t('Bajar página')"
             :disabled="index === pages.length - 1 || !!edit"
-            @click="movePage(1)"
+            @click="movePage(index, index + 1)"
           >
             <ArrowDown />
           </button>
-          <button title="Girar página" :disabled="!!edit" @click="rotate">
+          <button :title="t('Girar página')" :disabled="!!edit" @click="rotate">
             <RotateCw />
           </button>
           <button
-            title="Eliminar página"
+            :title="t('Eliminar página')"
             :disabled="pages.length === 1 || !!edit"
             @click="
               commit(
@@ -1083,7 +1100,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           </button>
         </div>
         <button class="border" @click="pick('merge')">
-          <FilePlus2 />Unir PDF
+          <FilePlus2 />{{ t("Unir PDF") }}
         </button>
       </aside>
       <div class="stage">
@@ -1093,14 +1110,14 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           :disabled="!render"
           @click="signatureDialog?.open()"
         >
-          <Signature />Crear o usar firma guardada
+          <Signature />{{ t("Crear o usar firma guardada") }}
         </button>
         <button
           v-else-if="render?.fields.length && tool === 'edit' && !edit"
           class="form-strip"
           @click="openFields()"
         >
-          <ListChecks />Rellenar formulario · Página {{ index + 1 }}
+          <ListChecks />{{ t("Rellenar formulario · Página") }} {{ index + 1 }}
         </button>
         <div class="workspace" ref="workspace">
           <div class="pad" v-if="render">
@@ -1118,7 +1135,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                 <img
                   :src="render.src"
                   draggable="false"
-                  alt="Vista de la página"
+                  :alt="t('Vista de la página')"
                 />
                 <template v-if="tool === 'edit'">
                   <button
@@ -1138,7 +1155,8 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                     class="form-field"
                     :style="box(field)"
                     :title="
-                      'Rellenar ' +
+                      t('Rellenar') +
+                      ' ' +
                       field.label +
                       (field.kind === 'radio' ? ' · ' + field.option : '')
                     "
@@ -1154,8 +1172,8 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                         m.type === 'text'
                           ? m.text
                           : m.signature
-                            ? 'Firma'
-                            : 'Imagen'
+                            ? t('Firma')
+                            : t('Imagen')
                       "
                       :style="box(m)"
                       @pointerdown.stop="begin($event, i)"
@@ -1170,7 +1188,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                         selected[0] === i
                       "
                       class="resize"
-                      title="Ajustar tamaño"
+                      :title="t('Ajustar tamaño')"
                       :style="{
                         left: ((m.x + m.w) / render.width) * 100 + '%',
                         top: ((m.y + m.h) / render.height) * 100 + '%',
@@ -1215,9 +1233,9 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                   class="inline"
                   ref="field"
                   v-model="edit.mark.text"
-                  placeholder="Escribe aquí"
+                  :placeholder="t('Escribe aquí')"
                   spellcheck="false"
-                  aria-label="Texto"
+                  :aria-label="t('Texto')"
                   :style="inlineStyle"
                   @pointerdown.stop
                   @keydown="onFieldKey"
@@ -1228,69 +1246,81 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         </div>
         <div class="bottom">
           <button
-            title="Página anterior"
+            :title="t('Página anterior')"
             :disabled="!index"
             @click="navigate(index - 1)"
           >
             <ChevronLeft />
           </button>
-          {{ index + 1 }} de {{ pages.length
+          {{ index + 1 }} {{ t("de") }} {{ pages.length
           }}<button
-            title="Página siguiente"
+            :title="t('Página siguiente')"
             :disabled="index === pages.length - 1"
             @click="navigate(index + 1)"
           >
             <ChevronRight />
           </button>
           <span class="divider" /><button
-            title="Alejar"
+            :title="t('Alejar')"
             :disabled="zoom <= 50"
             @click="zoom -= 25"
           >
             <Minus /></button
-          ><button title="Restablecer" @click="zoom = 100">{{ zoom }}%</button
-          ><button title="Acercar" :disabled="zoom >= 250" @click="zoom += 25">
+          ><button :title="t('Restablecer')" @click="zoom = 100">
+            {{ zoom }}%</button
+          ><button
+            :title="t('Acercar')"
+            :disabled="zoom >= 250"
+            @click="zoom += 25"
+          >
             <Plus />
           </button>
         </div>
       </div>
       <aside v-if="panel" class="props">
         <div class="heading">
-          <h3>{{ edit ? "Propiedades de texto" : "Propiedades" }}</h3>
-          <button title="Ocultar propiedades" @click="panel = false">
+          <h3>{{ edit ? t("Propiedades de texto") : t("Propiedades") }}</h3>
+          <button :title="t('Ocultar propiedades')" @click="panel = false">
             <X />
           </button>
         </div>
         <div v-if="edit" class="editing">
           <label
-            >Fuente<select v-model="edit.mark.face">
+            >{{ t("Fuente")
+            }}<select v-model="edit.mark.face">
               <option v-for="f in families" :key="f">{{ f }}</option>
             </select></label
           >
           <div class="format">
             <label
-              >Tamaño (pt)<input
+              >{{ t("Tamaño (pt)")
+              }}<input
                 type="number"
                 min="1"
                 max="500"
                 step=".5"
                 v-model.number="edit.mark.size" /></label
             ><label
-              >Color<input type="color" v-model="edit.mark.color"
+              >{{ t("Color") }}<input type="color" v-model="edit.mark.color"
             /></label>
           </div>
-          <p class="error" v-if="edit.error">{{ edit.error }}</p>
+          <p class="error" v-if="edit.error">{{ t(edit.error) }}</p>
           <p v-else>
             {{
               edit.mark.original
-                ? "Se usa la fuente original si sus caracteres son compatibles. Si no, se aproxima el estilo y el ancho."
-                : "Usa Mayús + Enter para añadir otra línea."
+                ? t(
+                    "Se usa la fuente original si sus caracteres son compatibles. Si no, se aproxima el estilo y el ancho.",
+                  )
+                : t("Usa Mayús + Enter para añadir otra línea.")
             }}
           </p>
           <div class="actions">
-            <button class="border" @click="edit = null">Cancelar</button
-            ><button class="primary" @click="setText()">
-              <Check />Aplicar
+            <button class="border" @click="edit = null">
+              {{ t("Cancelar") }}</button><button
+              class="primary"
+              @click="setText()"
+            >
+              <Check />{{ t("Aplicar") }}
             </button>
           </div>
           <button
@@ -1298,27 +1328,35 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
             class="delete"
             @click="setText(true)"
           >
-            <Trash2 />Eliminar texto
+            <Trash2 />{{ t("Eliminar texto") }}
           </button>
         </div>
         <template v-else>
           <div class="propBlock" v-if="selected.length > 1">
-            <h4>{{ selected.length }} elementos</h4>
-            <p>Arrastra la selección para moverla. Pulsa Esc para soltarla.</p>
+            <h4>{{ selected.length }} {{ t("elementos") }}</h4>
+            <p>
+              {{
+                t(
+                  "Arrastra la selección para moverla. Pulsa Esc para soltarla.",
+                )
+              }}
+            </p>
             <button class="delete" @click="removeSelected">
-              <Trash2 />Eliminar selección
+              <Trash2 />{{ t("Eliminar selección") }}
             </button>
           </div>
           <div class="propBlock" v-else-if="selection?.type === 'image'">
-            <h4>{{ selection.signature ? "Firma" : "Imagen" }}</h4>
-            <p>Arrastra la imagen para moverla.</p>
-            <button title="Reducir" @click="changeImage(0.8)"><Minus /></button
-            ><button title="Ampliar" @click="changeImage(1.2)"><Plus /></button
+            <h4>{{ selection.signature ? t("Firma") : t("Imagen") }}</h4>
+            <p>{{ t("Arrastra la imagen para moverla.") }}</p>
+            <button :title="t('Reducir')" @click="changeImage(0.8)">
+              <Minus /></button
+            ><button :title="t('Ampliar')" @click="changeImage(1.2)">
+              <Plus /></button
             ><button
               :title="
                 selection.signature
-                  ? 'Eliminar firma de la página'
-                  : 'Eliminar imagen'
+                  ? t('Eliminar firma de la página')
+                  : t('Eliminar imagen')
               "
               @click="removeMark(picked)"
             >
@@ -1326,38 +1364,41 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
             </button>
           </div>
           <div v-else class="propBlock">
-            <h4>{{ tools.find((a) => a[0] === tool)?.[1] }}</h4>
+            <h4>{{ t(tools.find((a) => a[0] === tool)?.[1]) }}</h4>
             <p>
               {{
                 render &&
                 !render.fields.length &&
                 !render.lines.length &&
                 tool === "edit"
-                  ? "Usa OCR para extraer texto de esta página o añade texto encima."
-                  : tips[tool]
+                  ? t(
+                      "Usa OCR para extraer texto de esta página o añade texto encima.",
+                    )
+                  : t(tips[tool])
               }}
             </p>
             <label v-if="tool === 'ink' || tool === 'sign'"
-              >Color del trazo<input type="color" v-model="ink"
+              >{{ t("Color del trazo") }}<input type="color" v-model="ink"
             /></label>
             <button class="border" :disabled="!render" @click="action('text')">
-              <Plus />Añadir texto
+              <Plus />{{ t("Añadir texto") }}
             </button>
           </div>
           <div class="propBlock">
-            <h4>Documento</h4>
+            <h4>{{ t("Documento") }}</h4>
             <div class="detail">
-              Página <span>{{ index + 1 }} de {{ pages.length }}</span>
+              {{ t("Página") }}
+              <span>{{ index + 1 }} {{ t("de") }} {{ pages.length }}</span>
             </div>
             <div class="detail" v-if="render">
-              Tamaño
+              {{ t("Tamaño") }}
               <span
                 >{{ Math.round(render.width) }} ×
-                {{ Math.round(render.height) }} pt</span
+                {{ Math.round(render.height) }} {{ t("pt") }}</span
               >
             </div>
             <button class="border" @click="exportMenu('range')">
-              <FileDown />Extraer páginas
+              <FileDown />{{ t("Extraer páginas") }}
             </button>
           </div>
           <div class="propBlock">
@@ -1367,27 +1408,37 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
               :aria-checked="autosave"
               @click="switchSave"
             >
-              Autoguardado<i />
+              {{ t("Autoguardado") }}<i />
             </button>
             <p>
               {{
                 autosave
-                  ? "Se conserva una copia en este navegador. Desactiva la opción para borrarla."
-                  : "Actívalo para recuperar tu trabajo en este navegador."
+                  ? t(
+                      "Se conserva una copia en este navegador. Desactiva la opción para borrarla.",
+                    )
+                  : t("Actívalo para recuperar tu trabajo en este navegador.")
               }}
             </p>
           </div>
         </template>
-        <small><LockKeyhole />Procesamiento local</small>
+        <small><LockKeyhole />{{ t("Procesamiento local") }}</small>
       </aside>
     </div>
   </article>
   <dialog ref="more" class="tool-sheet" aria-labelledby="sheet-title">
     <div class="heading">
-      <h2 id="sheet-title">Más herramientas</h2>
-      <button aria-label="Cerrar" @click="more?.close()"><X /></button>
+      <h2 id="sheet-title">{{ t("Más herramientas") }}</h2>
+      <button :aria-label="t('Cerrar')" @click="more?.close()"><X /></button>
     </div>
     <div class="sheet-grid">
+      <button
+        @click="
+          more?.close();
+          finishEdit() && comparison?.open(true);
+        "
+      >
+        <Columns2 />{{ t("Comparar PDF") }}
+      </button>
       <button
         v-for="[id, label, icon] in tools.slice(3)"
         :key="id"
@@ -1398,7 +1449,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           action(id);
         "
       >
-        <component :is="icon" />{{ label }}
+        <component :is="icon" />{{ t(label) }}
       </button>
       <button
         @click="
@@ -1414,17 +1465,21 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           openSearch();
         "
       >
-        <Search />Reemplazar
+        <Search />{{ t("Reemplazar") }}
       </button>
     </div>
     <p>
-      OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o
-      guardarlo como TXT.
+      {{
+        t(
+          "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT.",
+        )
+      }}
     </p>
     <div class="actions">
+      <LanguageButton />
       <button @click="dark = !dark">
         <Sun v-if="dark" /><Moon v-else />{{
-          dark ? "Modo claro" : "Modo oscuro"
+          dark ? t("Modo claro") : t("Modo oscuro")
         }}
       </button>
       <button
@@ -1433,97 +1488,132 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
           help?.showModal();
         "
       >
-        <CircleHelp />Ayuda
+        <CircleHelp />{{ t("Ayuda") }}
       </button>
     </div>
   </dialog>
   <dialog ref="closing">
-    <h2>¿Cerrar el documento?</h2>
+    <h2>{{ t("¿Cerrar el documento?") }}</h2>
     <p>
       {{
         autosave
-          ? "Podrás retomar la copia local en la portada."
-          : "Descarga el PDF antes de cerrar si quieres conservar los cambios."
+          ? t("Podrás retomar la copia local en la portada.")
+          : t(
+              "Descarga el PDF antes de cerrar si quieres conservar los cambios.",
+            )
       }}
     </p>
     <div class="actions">
-      <button @click="closing?.close()">Volver</button
-      ><button class="delete" @click="close">Cerrar PDF</button>
+      <button @click="closing?.close()">{{ t("Volver") }}</button><button
+        class="delete"
+        @click="close"
+      >
+        {{ t("Cerrar PDF") }}
+      </button>
     </div>
   </dialog>
   <dialog ref="help">
     <div class="heading">
-      <h2>Cómo usar Papira</h2>
-      <button title="Cerrar" @click="help?.close()"><X /></button>
+      <h2>{{ t("Cómo usar Papira") }}</h2>
+      <button :title="t('Cerrar')" @click="help?.close()"><X /></button>
     </div>
     <p>
-      <b>Editar texto.</b> Pulsa una línea y escribe sobre la hoja. Presiona
-      Enter para aplicar o Esc para cancelar. Si el documento es una foto, usa
-      OCR para extraer texto o Texto para escribir encima.
+      <b>{{ t("Editar texto.") }}</b>
+      {{
+        t(
+          "Pulsa una línea y escribe sobre la hoja. Presiona Enter para aplicar o Esc para cancelar. Si el documento es una foto, usa OCR para extraer texto o Texto para escribir encima.",
+        )
+      }}
     </p>
     <p>
-      <b>Mover elementos.</b> Usa Mayús + clic para seleccionar varios textos
-      modificados o imágenes. Arrastra una esquina marcada para cambiar el
-      tamaño de una imagen. Alt desactiva el ajuste al centro.
+      <b>{{ t("Mover elementos.") }}</b>
+      {{
+        t(
+          "Usa Mayús + clic para seleccionar varios textos modificados o imágenes. Arrastra una esquina marcada para cambiar el tamaño de una imagen. Alt desactiva el ajuste al centro.",
+        )
+      }}
     </p>
     <p>
-      <b>Formularios.</b> En Editar, pulsa un campo resaltado o Rellenar
-      formulario. Usa Aplicar cambios para guardar los datos de esa página.
+      <b>{{ t("Formularios.") }}</b>
+      {{
+        t(
+          "En Editar, pulsa un campo resaltado o Rellenar formulario. Usa Aplicar cambios para guardar los datos de esa página.",
+        )
+      }}
     </p>
     <p>
-      <b>Firmas.</b> En Firmar, elige Crear o usar firma guardada. Solo se
-      guarda en este navegador si marcas la casilla. Puedes eliminarla desde Mis
-      firmas.
+      <b>{{ t("Firmas.") }}</b>
+      {{
+        t(
+          "En Firmar, elige Crear o usar firma guardada. Solo se guarda en este navegador si marcas la casilla. Puedes eliminarla desde Mis firmas.",
+        )
+      }}
     </p>
     <p>
-      <b>Organizar.</b> Abre el panel de páginas para añadir, mover o eliminar
-      hojas. Usa Ctrl o ⌘ + Z para deshacer y Ctrl o ⌘ + S para descargar.
+      <b>{{ t("Organizar.") }}</b>
+      {{
+        t(
+          "Arrastra las miniaturas en Páginas para ordenarlas. En móvil, arrastra desde el número de página. También puedes usar Alt + ↑/↓. Usa Ctrl o ⌘ + Z para deshacer y Ctrl o ⌘ + S para descargar.",
+        )
+      }}
     </p>
     <p>
-      <b>Privacidad.</b> Los archivos se procesan en el navegador. El guardado
-      local es opcional. Cubrir no borra datos sensibles. Firmar crea un dibujo
-      sin certificado.
+      <b>{{ t("Privacidad.") }}</b>
+      {{
+        t(
+          "Los archivos se procesan en el navegador. El guardado local es opcional. Cubrir no borra datos sensibles. Firmar crea un dibujo sin certificado.",
+        )
+      }}
     </p>
   </dialog>
+  <CompareDialog ref="comparison" />
   <SignatureDialog ref="signatureDialog" @insert="placeImage($event, true)" />
   <FormDialog ref="formDialog" />
   <ExportDialog ref="exporting" />
   <OcrDialog ref="ocr" />
   <dialog ref="search" @cancel="replacing && $event.preventDefault()">
     <div class="heading">
-      <h2>Buscar y reemplazar</h2>
-      <button title="Cerrar" :disabled="replacing" @click="search?.close()">
+      <h2>{{ t("Buscar y reemplazar") }}</h2>
+      <button
+        :title="t('Cerrar')"
+        :disabled="replacing"
+        @click="search?.close()"
+      >
         <X />
       </button>
     </div>
     <label
-      >Buscar<input
+      >{{ t("Buscar")
+      }}<input
         v-model="query"
         :disabled="replacing"
-        placeholder="Texto exacto" /></label
+        :placeholder="t('Texto exacto')" /></label
     ><label
-      >Reemplazar por<input
+      >{{ t("Reemplazar por")
+      }}<input
         v-model="replacement"
         :disabled="replacing"
-        placeholder="Nuevo texto"
+        :placeholder="t('Nuevo texto')"
     /></label>
     <p>
       {{
-        finding ||
-        "Se revisan todas las páginas y se distinguen mayúsculas. Si dejas el segundo campo vacío, se borrará la coincidencia."
+        t(finding) ||
+        t(
+          "Se revisan todas las páginas y se distinguen mayúsculas. Si dejas el segundo campo vacío, se borrará la coincidencia.",
+        )
       }}
     </p>
     <button class="primary" @click="replace" :disabled="replacing">
-      {{ replacing ? "Reemplazando…" : "Reemplazar todo" }}
+      {{ replacing ? t("Reemplazando…") : t("Reemplazar todo") }}
     </button>
   </dialog>
   <dialog ref="log">
     <div class="heading">
-      <h2>Historial</h2>
-      <button title="Cerrar" @click="log?.close()"><X /></button>
+      <h2>{{ t("Historial") }}</h2>
+      <button :title="t('Cerrar')" @click="log?.close()"><X /></button>
     </div>
-    <p>Pulsa un cambio para volver al momento anterior.</p>
-    <p v-if="!history.length">Sin cambios en esta sesión.</p>
+    <p>{{ t("Pulsa un cambio para volver al momento anterior.") }}</p>
+    <p v-if="!history.length">{{ t("Sin cambios en esta sesión.") }}</p>
     <button
       v-for="(entry, i) in history"
       :key="i"
@@ -1533,7 +1623,8 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         log?.close();
       "
     >
-      {{ i + 1 }}. {{ entry[2] }}<small>Pág. {{ entry[1] + 1 }}</small>
+      {{ i + 1 }}. {{ t(entry[2])
+      }}<small>{{ t("Pág.") }} {{ entry[1] + 1 }}</small>
     </button>
   </dialog>
 </template>

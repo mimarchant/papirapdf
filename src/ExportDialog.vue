@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, language } from "./i18n";
 import { ref } from "vue";
 import { X, Download } from "@lucide/vue";
 import { defaults, encode, message } from "./model";
@@ -58,10 +59,16 @@ async function download() {
     a.download =
       doc.title.replace(/\.pdf$/i, "") +
       (png
-        ? "-pagina-" + (doc.index + 1) + ".png"
+        ? (language.value === "en" ? "-page-" : "-pagina-") +
+          (doc.index + 1) +
+          ".png"
         : mode.value === "range"
-          ? "-seleccion.pdf"
-          : "-editado.pdf");
+          ? language.value === "en"
+            ? "-selection.pdf"
+            : "-seleccion.pdf"
+          : language.value === "en"
+            ? "-edited.pdf"
+            : "-editado.pdf");
     document.body.append(a);
     a.click();
     a.remove();
@@ -77,47 +84,59 @@ async function download() {
 <template>
   <dialog ref="exporting" @cancel="saving && $event.preventDefault()">
     <div class="heading">
-      <h2>Descargar</h2>
-      <button title="Cerrar" :disabled="saving" @click="exporting?.close()">
+      <h2>{{ t("Descargar") }}</h2>
+      <button
+        :title="t('Cerrar')"
+        :disabled="saving"
+        @click="exporting?.close()"
+      >
         <X />
       </button>
     </div>
     <fieldset :disabled="saving">
       <label
-        >Contenido<select v-model="mode">
-          <option value="all">Todo el PDF</option>
-          <option value="range">Páginas seleccionadas (PDF)</option>
-          <option value="png">Página actual (PNG)</option>
+        >{{ t("Contenido")
+        }}<select v-model="mode">
+          <option value="all">{{ t("Todo el PDF") }}</option>
+          <option value="range">{{ t("Páginas seleccionadas (PDF)") }}</option>
+          <option value="png">{{ t("Página actual (PNG)") }}</option>
         </select></label
       >
       <label v-if="mode === 'range'"
-        >Páginas<input v-model="range" placeholder="1, 3-5"
+        >{{ t("Páginas") }}<input v-model="range" :placeholder="t('1, 3-5')"
       /></label>
       <template v-if="mode !== 'png'">
         <label
-          >Compresión<select
-            ref="compressionField"
-            v-model="settings.compression"
-          >
-            <option value="normal">Básica</option>
-            <option value="optimized">Optimizada · sin pérdida</option>
-            <option value="small">Alta · recomprimir imágenes</option>
+          >{{ t("Compresión")
+          }}<select ref="compressionField" v-model="settings.compression">
+            <option value="normal">{{ t("Básica") }}</option>
+            <option value="optimized">
+              {{ t("Optimizada · sin pérdida") }}
+            </option>
+            <option value="small">
+              {{ t("Alta · recomprimir imágenes") }}
+            </option>
           </select></label
         >
         <p v-if="settings.compression === 'small'">
-          Puede reducir la calidad de las fotos. El ahorro depende del
-          contenido.
+          {{
+            t(
+              "Puede reducir la calidad de las fotos. El ahorro depende del contenido.",
+            )
+          }}
         </p>
         <label
-          >Marca de agua<input
+          >{{ t("Marca de agua")
+          }}<input
             ref="watermarkField"
             v-model="settings.watermark"
             maxlength="70"
-            placeholder="Opcional, por ejemplo BORRADOR"
+            :placeholder="t('Opcional, por ejemplo BORRADOR')"
         /></label>
         <label class="checkbox"
-          ><input type="checkbox" v-model="settings.numbering" />Numerar páginas
-          al pie</label
+          ><input type="checkbox" v-model="settings.numbering" />{{
+            t("Numerar páginas al pie")
+          }}</label
         >
       </template>
       <p
@@ -126,12 +145,15 @@ async function download() {
           doc.pages.some((p) => p.source !== 0 && p.answers?.length)
         "
       >
-        Las respuestas de los PDF añadidos quedan fijas en la copia. Podrás
-        leerlas, pero ya no serán campos editables.
+        {{
+          t(
+            "Las respuestas de los PDF añadidos quedan fijas en la copia. Podrás leerlas, pero ya no serán campos editables.",
+          )
+        }}
       </p>
-      <p class="error" v-if="rangeError">{{ rangeError }}</p>
+      <p class="error" v-if="rangeError">{{ t(rangeError) }}</p>
       <button class="primary" @click="download">
-        <Download />{{ saving ? "Preparando…" : "Guardar copia" }}
+        <Download />{{ saving ? t("Preparando…") : t("Guardar copia") }}
       </button>
     </fieldset>
   </dialog>

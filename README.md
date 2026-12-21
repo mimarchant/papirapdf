@@ -15,6 +15,20 @@ Abre la [web de Papira](https://papirapdf.mimarchtt.workers.dev/) o genera el ar
 
 En pantallas pequeñas, la barra del editor muestra **Editar**, **Texto** e **Imagen**. Abre **Más** para resaltar, dibujar, firmar, cubrir, reconocer texto o buscar y reemplazar.
 
+## Comparar dos versiones
+
+En la portada, elige **Comparar PDF** junto a **Herramientas rápidas** y selecciona el original y la nueva versión. Desde el editor puedes usar **Comparar** para tomar el documento abierto con sus ediciones aplicadas como original. En móvil lo encontrarás en **Más**. El segundo archivo se utiliza exclusivamente en la comparación.
+
+Papira muestra la versión original en naranja y la nueva en verde. Usa **Siguiente cambio**, el selector de página o las flechas para navegar. Puedes ampliar la vista o desactivar **Resaltar**. Al cerrar vuelves al documento y conservas el historial.
+
+La comparación es visual y local. El motor renderiza las páginas a una escala común con 1400 píxeles en el lado más largo del par. Resalta zonas de 16 × 16 píxeles cuando algún canal de color difiere en más de 18 niveles. Se comparan las páginas por posición. Si se inserta una hoja al principio, las siguientes pueden aparecer cambiadas por el desplazamiento. Las páginas sobrantes se indican como añadidas o eliminadas. Los cambios minúsculos, el texto invisible y los metadatos pueden pasar inadvertidos.
+
+## Orden e idioma
+
+En **Páginas**, arrastra una miniatura a su nueva posición. En pantallas táctiles usa el número con puntos como asa. Al acercarte a un borde la lista se desplaza. Con el teclado, enfoca la miniatura y usa **Alt + ↑/↓**. También puedes usar los botones de flechas. **Deshacer** restaura el orden anterior. La descarga sigue el nuevo orden.
+
+Usa **EN** o **ES** para cambiar el idioma en la portada y en el editor. En el editor móvil el selector está en **Más**. El español es el idioma inicial y el navegador recuerda la preferencia si permite el almacenamiento local. El cambio afecta a la interfaz, las guías y la ayuda. El contenido de los documentos y el modelo de OCR en español se mantienen. Las rutas y los metadatos públicos para buscadores conservan la versión en español.
+
 ## Firmas reutilizables
 
 Abre **Firmar** y pulsa **Crear o usar firma guardada**. Dibuja en el recuadro y pulsa **Insertar firma**. Puedes mover la imagen transparente, cambiarle el tamaño o deshacer la inserción. También puedes seguir dibujando directamente sobre la página.

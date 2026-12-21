@@ -1,3 +1,4 @@
+import { initLanguage } from "./i18n";
 import { createPinia } from "pinia";
 import { createApp, createSSRApp } from "vue";
 import App from "./App.vue";
@@ -11,3 +12,6 @@ mount(App, {
 })
   .use(createPinia())
   .mount(root);
+initLanguage(
+  import.meta.env.MODE === "offline" ? undefined : toolAt(location.pathname),
+);

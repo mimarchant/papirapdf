@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t, language } from "./i18n";
 import { ref, onUnmounted } from "vue";
 import { X, Download } from "@lucide/vue";
 import type { createWorker } from "tesseract.js";
@@ -106,7 +107,10 @@ function save() {
     new Blob([result.value], { type: "text/plain;charset=utf-8" }),
   );
   a.download =
-    doc.title.replace(/\.pdf$/i, "") + "-pagina-" + (doc.index + 1) + ".txt";
+    doc.title.replace(/\.pdf$/i, "") +
+    (language.value === "en" ? "-page-" : "-pagina-") +
+    (doc.index + 1) +
+    ".txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -115,22 +119,25 @@ defineExpose({ open });
 <template>
   <dialog ref="dialog" @close="stop">
     <div class="heading">
-      <h2>Texto de la página {{ doc.index + 1 }}</h2>
-      <button title="Cerrar" @click="dialog?.close()"><X /></button>
+      <h2>{{ t("Texto de la página") }} {{ doc.index + 1 }}</h2>
+      <button :title="t('Cerrar')" @click="dialog?.close()"><X /></button>
     </div>
     <p>
-      Reconocimiento local en español. Revisa el resultado antes de copiarlo o
-      guardarlo.
+      {{
+        t(
+          "Reconocimiento local en español. Revisa el resultado antes de copiarlo o guardarlo.",
+        )
+      }}
     </p>
-    <p v-if="error" class="error">{{ error }}</p>
-    <p v-else-if="status" role="status">{{ status }}</p>
+    <p v-if="error" class="error">{{ t(error) }}</p>
+    <p v-else-if="status" role="status">{{ t(status) }}</p>
     <template v-else>
       <textarea
-        aria-label="Texto reconocido"
+        :aria-label="t('Texto reconocido')"
         v-model="result"
         rows="11"
       /><button :disabled="!result.trim()" @click="save" class="primary">
-        <Download />Guardar TXT
+        <Download />{{ t("Guardar TXT") }}
       </button></template
     >
   </dialog>

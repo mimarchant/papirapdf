@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "./i18n";
 import { ref, nextTick } from "vue";
 import { X, Check } from "@lucide/vue";
 import { useDocument } from "./document";
@@ -77,14 +78,22 @@ async function save() {
     "
   >
     <div class="heading">
-      <h2 id="form-title">Rellenar formulario</h2>
-      <button aria-label="Cerrar" :disabled="saving" @click="dialog?.close()">
+      <h2 id="form-title">{{ t("Rellenar formulario") }}</h2>
+      <button
+        :aria-label="t('Cerrar')"
+        :disabled="saving"
+        @click="dialog?.close()"
+      >
         <X />
       </button>
     </div>
     <p>
-      Página {{ doc.index + 1 }} · Revisa los campos de esta página y aplica los
-      cambios antes de descargar.
+      {{ t("Página") }} {{ doc.index + 1 }}
+      {{
+        t(
+          "· Revisa los campos de esta página y aplica los cambios antes de descargar.",
+        )
+      }}
     </p>
     <form @submit.prevent="save" autocomplete="off">
       <fieldset :disabled="saving">
@@ -115,7 +124,7 @@ async function save() {
             @change="change(f.name, $event)"
           />
           {{ f.label }}{{ f.kind === "radio" ? " · " + f.option : ""
-          }}{{ f.required ? " (obligatorio)" : "" }}
+          }}{{ f.required ? " " + t("(obligatorio)") : "" }}
           <select
             data-control
             v-if="f.kind === 'choice'"
@@ -126,7 +135,7 @@ async function save() {
               v-if="!f.choices?.some((c) => c.value === f.value)"
               :value="f.value"
             >
-              {{ f.value || "Selecciona una opción" }}
+              {{ f.value || t("Selecciona una opción") }}
             </option>
             <option v-for="(c, j) in f.choices" :key="j" :value="c.value">
               {{ c.label }}
@@ -150,9 +159,9 @@ async function save() {
           />
         </label>
       </fieldset>
-      <p v-if="error" class="error" aria-live="polite">{{ error }}</p>
+      <p v-if="error" class="error" aria-live="polite">{{ t(error) }}</p>
       <button class="primary" :disabled="saving">
-        <Check />Aplicar cambios
+        <Check />{{ t("Aplicar cambios") }}
       </button>
     </form>
   </dialog>

@@ -8,7 +8,7 @@ export const tools = [
     cta: "Elegir archivos",
     steps: [
       "Selecciona los PDF que quieres combinar.",
-      "Abre Páginas y usa las flechas para ordenarlas.",
+      "Abre Páginas y arrastra las miniaturas o usa las flechas para ordenarlas.",
       "Pulsa Descargar y elige Todo el PDF.",
     ],
     note: "También puedes añadir archivos con Unir PDF. Revisa los enlaces y formularios de los documentos añadidos.",

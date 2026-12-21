@@ -1,3 +1,4 @@
+import { createComparison } from "./compare";
 import { expose, transfer } from "comlink";
 import {
   demo,
@@ -10,7 +11,11 @@ import {
 } from "./pdf";
 import type { Page, Source, Settings } from "./model";
 
+const comparison = createComparison();
 const engine = {
+  beginComparison: comparison.begin,
+  inspectComparison: comparison.inspect,
+  closeComparison: comparison.close,
   metrics,
   load(bytes: Uint8Array<ArrayBuffer>, kind: "pdf" | "image" | "demo") {
     const src = source(

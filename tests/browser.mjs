@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { readFile } from "node:fs/promises";
-import { demo, source, preview } from "../src/pdf.ts";
+import { demo, source, preview, exportPdf } from "../src/pdf.ts";
 
 const offline = process.argv.includes("--offline");
 let url = new URL("../dist-offline/index.html", import.meta.url).href;
@@ -445,3 +445,165 @@ if (!offline)
     await page.getByText("Quitar descarga sin conexión").click();
     await page.getByText("Preparar para usar sin conexión").waitFor();
   });
+
+test("comparison marks visual changes and missing pages, without replacing the editor session", async (t) => {
+  const { page, requests } = await openApp(t);
+  const original = demo();
+  const pages = [0, 1].map((index) => ({
+    source: 0,
+    index,
+    marks: [],
+    rotation: 0,
+  }));
+  pages[1].marks.push({ type: "cover", x: 40, y: 75, w: 210, h: 80 });
+  const changed = exportPdf([source(original)], pages, true);
+  const file = (data, name) => ({
+    name,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(data),
+  });
+  await page.getByRole("button", { name: "Comparar PDF", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Comparar PDF" });
+  await dialog
+    .getByLabel("Original", { exact: true })
+    .setInputFiles(file(original, "A.pdf"));
+  await dialog
+    .getByLabel("Nueva versión", { exact: true })
+    .setInputFiles(file(changed, "B.pdf"));
+  const start = () =>
+    dialog.getByRole("button", { name: "Comparar", exact: true }).click();
+  await start();
+  await dialog.getByText("Páginas con cambios · 2 / 3").waitFor();
+  assert.equal(
+    await dialog.locator("option:checked").innerText(),
+    "1 · Sin cambios visibles",
+  );
+  await dialog.getByText("Siguiente cambio").click();
+  await dialog.locator(".diff-page svg path").first().waitFor();
+  assert.equal(
+    await dialog.locator("option:checked").innerText(),
+    "2 · Con cambios",
+  );
+  await dialog.getByText("Resaltar").click();
+  assert.equal(await dialog.locator(".diff-page svg").count(), 0);
+  await dialog.getByText("Siguiente cambio").click();
+  await dialog.locator(".diff-empty").waitFor();
+  assert.equal(
+    await dialog.locator(".diff-empty").innerText(),
+    "Página eliminada",
+  );
+  await page.keyboard.press("Escape");
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles(file(original, "A.pdf"));
+  await page.getByTitle("Patagonia", { exact: true }).click();
+  await page.locator(".surface textarea").fill("Chiloé");
+  await page.keyboard.press("Enter");
+  await page.getByTitle("Chiloé", { exact: true }).waitFor();
+  await page.locator(".compare-editor").click();
+  await dialog
+    .getByLabel("Nueva versión", { exact: true })
+    .setInputFiles(file(original, "A.pdf"));
+  await start();
+  await dialog.getByText("Páginas con cambios · 1 / 3").waitFor();
+  await dialog.locator(".diff-page svg path").first().waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTitle("Chiloé", { exact: true }).waitFor();
+  assert.equal(requests.some(isOCR), false);
+});
+
+test("drag and keyboard reorder share history and export order", async (t) => {
+  const { page } = await openApp(t);
+  await page.getByText("Ver ejemplo", { exact: true }).click();
+  await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  const rows = page.locator(".pages .row");
+  const first = await rows.first().boundingBox(),
+    last = await rows.last().boundingBox();
+  await page.mouse.move(first.x + 42, first.y + 45);
+  await page.mouse.down();
+  await page.mouse.move(last.x + 42, last.y + 55, { steps: 9 });
+  await page.mouse.up();
+  const active = () =>
+    page.locator(".row[aria-pressed=true]").getAttribute("aria-label");
+  assert.equal(await active(), "Página 3");
+  await page.keyboard.press("Control+z");
+  assert.equal(await active(), "Página 1");
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await active(), "Página 3");
+  await rows.last().press("Alt+ArrowUp");
+  assert.equal(await active(), "Página 2");
+  await page.keyboard.press("Control+s");
+  const download = page.waitForEvent("download");
+  await page.getByText("Guardar copia", { exact: true }).click();
+  const pdf = source(await readFile(await (await download).path()));
+  const headings = [0, 1, 2].map((index) =>
+    preview(pdf, { index, marks: [] }, 100).lines.map((l) => l.text),
+  );
+  for (const [i, name] of ["La ruta", "Patagonia", "Bitácora"].entries())
+    assert.ok(headings[i].includes(name));
+});
+
+test("English persists across reloads and language changes keep edits", async (t) => {
+  const { page } = await openApp(t);
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  await btn("Switch to English").click();
+  await btn("Open PDF").waitFor();
+  await page.reload();
+  await btn("Try an example").waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  if (!offline) {
+    await page.getByRole("link", { name: "View guide for Merge PDFs" }).click();
+    await page
+      .getByRole("heading", { name: "Merge PDFs", exact: true })
+      .waitFor();
+    await btn("Choose files").waitFor();
+    await page.getByRole("link", { name: "All tools" }).click();
+  }
+  await btn("Try an example").click();
+  await page.getByTitle("Patagonia", { exact: true }).click();
+  await page.locator(".surface textarea").fill("Bío Bío");
+  await page.keyboard.press("Enter");
+  await page.getByTitle("Bío Bío", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await btn("More tools").click();
+  await btn("Cambiar a español").click();
+  await btn("Comparar PDF").waitFor();
+  await page.keyboard.press("Escape");
+  await btn("Descargar").waitFor();
+  await page.getByTitle("Bío Bío", { exact: true }).waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "es");
+});
+
+test("mobile drag handle moves pages without triggering a tap", async (t) => {
+  const { page } = await openApp(t);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText("Probar con un ejemplo", { exact: true }).click();
+  await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  await page.getByTitle("Páginas", { exact: true }).click();
+  const first = await page.locator(".grip").first().boundingBox();
+  const x = first.x + first.width / 2,
+    y = first.y + first.height / 2;
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  for (let dy = 10; dy <= 125; dy += 10)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: y + dy }],
+    });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page
+    .locator('.row[aria-pressed=true][aria-label="Página 2"]')
+    .waitFor();
+  await page.getByTitle("Deshacer", { exact: true }).click();
+  await page
+    .locator('.row[aria-pressed=true][aria-label="Página 1"]')
+    .waitFor();
+});
