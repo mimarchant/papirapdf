@@ -141,11 +141,19 @@ function copyDict(doc: PDFDocument, old: PDFObject) {
   if (old.isDictionary()) old.forEach((val, key) => obj.put(key, val));
   return obj;
 }
+export function addOcrLayer(
+  doc: PDFDocument,
+  page: PDFPage,
+  marks: TextMark[],
+) {
+  addLayer(doc, page, marks, new Map(), true);
+}
 function addLayer(
   doc: PDFDocument,
   page: PDFPage,
   marks: Mark[],
   originalFonts = new Map<string, PDFObject>(),
+  invisible = false,
 ) {
   if (!marks.length) return;
   const obj = page.getObject();
@@ -194,9 +202,10 @@ function addLayer(
           /* non-Latin original */
         }
       }
+      if (invisible) scale = w / measure(m.text, m.face, m.size);
       cmds.push(
         color(m.color) + " rg",
-        "BT",
+        invisible ? "BT 3 Tr" : "BT",
         faces.get(id) + " " + m.size + " Tf",
         scale * 100 + " Tz",
       );

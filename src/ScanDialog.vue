@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from "vue";
+import { onUnmounted, ref, shallowRef, computed } from "vue";
 import {
   Camera,
   Images,
@@ -9,7 +9,21 @@ import {
   Check,
   RefreshCw,
   Contrast,
+  Crop,
+  Maximize,
+  Eye,
+  Scan,
 } from "@lucide/vue";
+import {
+  detectPaper,
+  fullFrame,
+  rectify,
+  rotateQuad,
+  validQuad,
+  type Quad,
+} from "./perspective";
+import { engine, prepareEngine } from "./engine";
+import { transfer } from "comlink";
 import { t, language } from "./i18n";
 
 const emit = defineEmits<{ scanned: [files: File[]] }>();
@@ -25,46 +39,63 @@ const review = ref(false),
 const pages = ref<{ file: File; url: string }[]>([]);
 let stream: MediaStream | undefined,
   generation = 0;
-const full = () => ({ left: 0, top: 0, right: 1, bottom: 1 });
-const crop = ref(full());
+const crop = shallowRef<Quad>(fullFrame()),
+  detected = shallowRef<Quad | null>(null);
+const corrected = ref<HTMLCanvasElement>(),
+  showing = ref(false);
 const corners = [
-  ["left", "top", "Esquina superior izquierda"],
-  ["right", "top", "Esquina superior derecha"],
-  ["left", "bottom", "Esquina inferior izquierda"],
-  ["right", "bottom", "Esquina inferior derecha"],
-] as const;
-type Corner = (typeof corners)[number];
-function adjust([h, v]: Corner, x: number, y: number) {
-  const c = crop.value;
-  c[h] =
-    h === "left"
-      ? Math.max(0, Math.min(x, c.right - 0.1))
-      : Math.min(1, Math.max(x, c.left + 0.1));
-  c[v] =
-    v === "top"
-      ? Math.max(0, Math.min(y, c.bottom - 0.1))
-      : Math.min(1, Math.max(y, c.top + 0.1));
+  "Esquina superior izquierda",
+  "Esquina superior derecha",
+  "Esquina inferior derecha",
+  "Esquina inferior izquierda",
+];
+const outline = computed(() =>
+  crop.value.map(([x, y]) => x * 100 + "," + y * 100).join(" "),
+);
+function adjust(index: number, x: number, y: number) {
+  if (busy.value) return;
+  const next = crop.value.slice() as Quad;
+  next[index] = [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+  if (validQuad(next)) crop.value = next;
 }
-function move(e: PointerEvent, corner: Corner) {
+function move(e: PointerEvent, index: number) {
   if (!(e.currentTarget as Element).hasPointerCapture(e.pointerId)) return;
   const r = photo.value!.getBoundingClientRect();
-  adjust(
-    corner,
-    (e.clientX - r.left) / r.width,
-    (e.clientY - r.top) / r.height,
-  );
+  adjust(index, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
 }
-function nudge(e: KeyboardEvent, corner: Corner) {
+function nudge(e: KeyboardEvent, index: number) {
   if (!e.key.startsWith("Arrow")) return;
   e.preventDefault();
-  const [h, v] = corner;
+  const [x, y] = crop.value[index];
   adjust(
-    corner,
-    crop.value[h] +
-      (e.key === "ArrowLeft" ? -0.01 : e.key === "ArrowRight" ? 0.01 : 0),
-    crop.value[v] +
-      (e.key === "ArrowUp" ? -0.01 : e.key === "ArrowDown" ? 0.01 : 0),
+    index,
+    x + (e.key === "ArrowLeft" ? -0.01 : e.key === "ArrowRight" ? 0.01 : 0),
+    y + (e.key === "ArrowUp" ? -0.01 : e.key === "ArrowDown" ? 0.01 : 0),
   );
+}
+function sample(limit: number) {
+  const src = photo.value!,
+    small = document.createElement("canvas");
+  const scale = Math.min(1, limit / Math.max(src.width, src.height));
+  small.width = Math.max(1, Math.round(src.width * scale));
+  small.height = Math.max(1, Math.round(src.height * scale));
+  const ctx = small.getContext("2d")!;
+  ctx.drawImage(src, 0, 0, small.width, small.height);
+  return ctx.getImageData(0, 0, small.width, small.height);
+}
+function paint(
+  canvas: HTMLCanvasElement,
+  { width, height, data }: ReturnType<typeof rectify>,
+) {
+  canvas.width = width;
+  canvas.height = height;
+  canvas
+    .getContext("2d")!
+    .putImageData(new ImageData(data, width, height), 0, 0);
+}
+function togglePreview() {
+  if (!showing.value) paint(corrected.value!, rectify(sample(800), crop.value));
+  showing.value = !showing.value;
 }
 function stop() {
   generation++;
@@ -78,6 +109,7 @@ function clear() {
   pages.value.forEach((p) => URL.revokeObjectURL(p.url));
   pages.value = [];
   busy.value = review.value = false;
+  if (corrected.value) corrected.value.width = corrected.value.height = 1;
   if (photo.value) photo.value.width = photo.value.height = 1;
   window.removeEventListener("pagehide", stop);
   document.removeEventListener("visibilitychange", pause);
@@ -149,7 +181,9 @@ function preview(input: HTMLVideoElement | ImageBitmap) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(input, 0, 0, canvas.width, canvas.height);
   stop();
-  crop.value = full();
+  detected.value = detectPaper(sample(360));
+  crop.value = detected.value ?? fullFrame();
+  showing.value = false;
   mono.value = false;
   review.value = true;
   error.value = "";
@@ -188,8 +222,9 @@ function rotate() {
   context.translate(canvas.width, 0);
   context.rotate(Math.PI / 2);
   context.drawImage(copy, 0, 0);
-  const { left, top, right, bottom } = crop.value;
-  crop.value = { left: 1 - bottom, top: left, right: 1 - top, bottom: right };
+  crop.value = rotateQuad(crop.value);
+  if (detected.value) detected.value = rotateQuad(detected.value);
+  if (showing.value) paint(corrected.value!, rectify(sample(800), crop.value));
 }
 function remove(i: number) {
   URL.revokeObjectURL(pages.value[i].url);
@@ -199,26 +234,23 @@ async function save(finish: boolean) {
   if (busy.value) return;
   const id = generation;
   busy.value = true;
+  error.value = "";
   try {
     if (review.value) {
       const src = photo.value!,
-        { left, top, right, bottom } = crop.value;
-      const output = document.createElement("canvas");
-      output.width = Math.max(1, Math.round(src.width * (right - left)));
-      output.height = Math.max(1, Math.round(src.height * (bottom - top)));
-      const ctx = output.getContext("2d")!,
-        w = output.width,
-        h = output.height;
-      ctx.drawImage(src, left * src.width, top * src.height, w, h, 0, 0, w, h);
-      if (mono.value) {
-        const pixels = ctx.getImageData(0, 0, w, h),
-          d = pixels.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-          d[i] = d[i + 1] = d[i + 2] = (l - 128) * 1.5 + 128;
-        }
-        ctx.putImageData(pixels, 0, 0);
-      }
+        output = document.createElement("canvas");
+      await prepareEngine();
+      if (id !== generation) return;
+      const pixels = src
+        .getContext("2d")!
+        .getImageData(0, 0, src.width, src.height);
+      const result = await engine.straighten(
+        transfer(pixels, [pixels.data.buffer]),
+        crop.value,
+        mono.value,
+      );
+      if (id !== generation) return;
+      paint(output, result);
       const blob = await new Promise<Blob | null>((resolve) =>
         output.toBlob(resolve, "image/jpeg", 0.92),
       );
@@ -258,7 +290,11 @@ async function save(finish: boolean) {
     <p>
       {{
         review
-          ? t("Arrastra las esquinas para recortar la página.")
+          ? showing
+            ? t("Así quedará la página al guardarla.")
+            : detected && detected === crop
+              ? t("Bordes detectados. Ajusta las esquinas si hace falta.")
+              : t("Ajusta las cuatro esquinas para corregir la perspectiva.")
           : t(
               "Encuadra el documento con buena luz. Las fotos se procesan en este dispositivo.",
             )
@@ -277,34 +313,42 @@ async function save(finish: boolean) {
       >
     </div>
     <div class="scan-review" v-show="review">
-      <div class="scan-frame">
+      <canvas ref="corrected" v-show="showing" :class="{ mono }" />
+      <div class="scan-frame" v-show="!showing">
         <canvas ref="photo" :class="{ mono }" />
-        <div class="scan-mask">
-          <div
-            :style="{
-              left: crop.left * 100 + '%',
-              top: crop.top * 100 + '%',
-              right: (1 - crop.right) * 100 + '%',
-              bottom: (1 - crop.bottom) * 100 + '%',
-            }"
+        <svg
+          class="scan-mask"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            :d="'M0 0H100V100H0Z M' + outline + 'Z'"
+            fill-rule="evenodd"
+            fill="#03191099"
           />
-        </div>
+          <polygon
+            :points="outline"
+            vector-effect="non-scaling-stroke"
+            fill="none"
+            stroke="#ff7859"
+            stroke-width="2"
+          />
+        </svg>
         <button
-          v-for="corner in corners"
-          :key="corner[2]"
+          v-for="(corner, i) in corners"
+          :key="corner"
           class="handle"
-          :aria-label="t(corner[2])"
-          :style="{
-            left: crop[corner[0]] * 100 + '%',
-            top: crop[corner[1]] * 100 + '%',
-          }"
+          :aria-label="t(corner)"
+          :disabled="busy"
+          :style="{ left: crop[i][0] * 100 + '%', top: crop[i][1] * 100 + '%' }"
           @pointerdown.prevent="
             ($event.currentTarget as Element).setPointerCapture(
               $event.pointerId,
             )
           "
-          @pointermove="move($event, corner)"
-          @keydown="nudge($event, corner)"
+          @pointermove="move($event, i)"
+          @keydown="nudge($event, i)"
         />
       </div>
     </div>
@@ -316,7 +360,21 @@ async function save(finish: boolean) {
       hidden
       @change="fromFile"
     />
+    <p v-if="review && busy" role="status">{{ t("Preparando la página…") }}</p>
     <fieldset :disabled="busy">
+      <div v-if="review" class="actions">
+        <button v-if="!showing && detected" @click="crop = detected">
+          <Scan />{{ t("Auto") }}
+        </button>
+        <button v-if="!showing" @click="crop = fullFrame()">
+          <Maximize />{{ t("Foto completa") }}
+        </button>
+        <button class="border" :aria-pressed="showing" @click="togglePreview">
+          <Crop v-if="showing" /><Eye v-else />{{
+            showing ? t("Ajustar bordes") : t("Vista previa")
+          }}
+        </button>
+      </div>
       <div class="actions" v-if="review">
         <button @click="start"><RefreshCw />{{ t("Repetir") }}</button>
         <button @click="rotate"><RotateCw />{{ t("Girar") }}</button>
@@ -422,26 +480,22 @@ async function save(finish: boolean) {
   position: relative;
   max-width: 100%;
 }
-.scan-frame canvas {
+.scan-review canvas {
   display: block;
   max-width: 100%;
   max-height: 42dvh;
   width: auto;
   height: auto;
 }
-.scan-frame .mono {
+.scan-review .mono {
   filter: grayscale(1) contrast(1.5);
 }
-.scan-mask {
+.scanner .scan-mask {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-}
-.scan-mask div {
-  position: absolute;
-  box-shadow: 0 0 0 100vmax #03191099;
-  border: 2px solid #ff7859;
 }
 .scan-frame .handle {
   position: absolute;

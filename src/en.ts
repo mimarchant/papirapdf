@@ -1,4 +1,35 @@
 export const english: Record<string, string> = {
+  "Así quedará la página al guardarla.":
+    "This is how the saved page will look.",
+  "Bordes detectados. Ajusta las esquinas si hace falta.":
+    "Edges detected. Adjust the corners if needed.",
+  "Preparando la página…": "Preparing the page…",
+  Auto: "Auto",
+  "Foto completa": "Full photo",
+  "Ajustar bordes": "Adjust edges",
+  "Vista previa": "Preview",
+  "Revisa las esquinas del documento.": "Check the document corners.",
+  "OCR cancelado.": "OCR canceled.",
+  "Reconociendo texto": "Recognizing text",
+  "Reconocimiento de texto": "Text recognition",
+  "PDF completo": "Entire PDF",
+  "PDF con texto (OCR)": "Searchable PDF (OCR)",
+  "Reconoce todas las páginas en español y crea una copia con texto que puedes seleccionar y buscar.":
+    "Recognize all pages in Spanish and create a copy with selectable, searchable text.",
+  "Continuar con OCR": "Continue with OCR",
+  "Preparando PDF…": "Preparing PDF…",
+  "Busca y copia texto en todas las páginas. Papira conserva el aspecto del PDF y reconoce el español en este dispositivo.":
+    "Search and copy text across all pages. Papira keeps the appearance of the PDF and recognizes Spanish on this device.",
+  "PDF preparado": "PDF ready",
+  "Páginas con texto añadido": "Pages with text added",
+  "Ya tenían texto": "Already had text",
+  "Sin texto detectado": "No text detected",
+  "El reconocimiento puede contener errores. Revisa el PDF antes de compartirlo.":
+    "Recognition can make mistakes. Review the PDF before sharing it.",
+  "Descargar PDF": "Download PDF",
+  "La copia incluye las ediciones del PDF. Las correcciones del cuadro de texto solo se guardan en TXT o Word.":
+    "The copy includes your PDF edits. Corrections made in the text box are only saved to TXT or Word.",
+  "Crear PDF con texto": "Create searchable PDF",
   "Proteger un PDF con contraseña": "Protect a PDF with a password",
   "Cifra una copia de tu PDF con AES-256 desde el navegador. Puedes proteger todas las páginas o solo una selección.":
     "Encrypt a copy of your PDF with AES-256 in your browser. Protect the whole document or selected pages.",
@@ -21,16 +52,16 @@ export const english: Record<string, string> = {
   "El diseño puede cambiar. Para convertir una foto en texto editable, usa OCR y guarda el resultado en Word.":
     "Layout may change. To turn a photo into editable text, use OCR and save the result in Word.",
   "Escanear documentos a PDF": "Scan documents to PDF",
-  "Usa la cámara de tu dispositivo o selecciona fotos. Recorta, gira y combina varias páginas en un PDF.":
-    "Use your device camera or choose photos. Crop, rotate and combine multiple pages into a PDF.",
+  "Fotografía una o varias hojas. Papira detecta sus bordes y ajusta la perspectiva para crear un PDF en tu dispositivo.":
+    "Photograph one or more pages. Papira detects the edges and corrects perspective to create a PDF on your device.",
   "Abre la cámara y permite el acceso o elige una foto.":
     "Open the camera and allow access or choose a photo.",
-  "Captura la hoja y ajusta el recorte con las esquinas.":
-    "Capture the page and drag the corners to crop it.",
+  "Ajusta las cuatro esquinas y pulsa Vista previa para revisar la perspectiva.":
+    "Adjust the four corners and use Preview to check the perspective.",
   "Añade otra página o pulsa Usar páginas y luego Descargar.":
     "Add another page or choose Use pages and then Download.",
-  "La cámara se apaga al revisar la captura. Las fotos se quedan en tu dispositivo.":
-    "The camera turns off when you review a shot. Photos stay on your device.",
+  "Separa la hoja del fondo con un buen contraste. Si no se detectan los bordes, mueve las esquinas a mano.":
+    "Use a background that contrasts with the page. If edges are not detected, move the corners by hand.",
   "Word editable (.docx)": "Editable Word (.docx)",
   "Guardar Word": "Save Word",
   "Proteger con contraseña": "Protect with a password",
@@ -52,7 +83,8 @@ export const english: Record<string, string> = {
   "Añade una contraseña de apertura.": "Require a password to open it.",
   "PDF a Word": "PDF to Word",
   "Descarga un DOCX editable.": "Download an editable DOCX.",
-  "Recorta y reúne fotos en un PDF.": "Crop and combine photos into a PDF.",
+  "Detecta bordes y corrige la perspectiva.":
+    "Detect edges and correct perspective.",
   "Abrir cámara": "Open camera",
   "Esquina superior izquierda": "Top left corner",
   "Esquina superior derecha": "Top right corner",
@@ -65,8 +97,8 @@ export const english: Record<string, string> = {
     "Could not read the photo. Choose a JPG or PNG image.",
   "No se pudo guardar la página. Vuelve a intentarlo.":
     "Could not save the page. Try again.",
-  "Arrastra las esquinas para recortar la página.":
-    "Drag the corners to crop the page.",
+  "Ajusta las cuatro esquinas para corregir la perspectiva.":
+    "Adjust the four corners to correct perspective.",
   "Encuadra el documento con buena luz. Las fotos se procesan en este dispositivo.":
     "Frame the document in good lighting. Photos are processed on this device.",
   "Preparando la cámara…": "Starting the camera…",
@@ -164,8 +196,8 @@ export const english: Record<string, string> = {
   Autoguardado: "Autosave",
   "Procesamiento local": "Processed locally",
   Cerrar: "Close",
-  "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT o Word.":
-    "OCR reads text from a photo or scan so you can copy it or save it as TXT or Word.",
+  "Usa OCR para copiar el texto de una página o crear un PDF completo con texto seleccionable.":
+    "Use OCR to copy text from one page or make the entire PDF searchable.",
   "¿Cerrar el documento?": "Close this document?",
   Volver: "Go back",
   "Cómo usar Papira": "How to use Papira",
@@ -289,7 +321,7 @@ export const english: Record<string, string> = {
   "Dibuja tu firma a mano.": "Draw your signature.",
   "Cambia palabras en todo el PDF.": "Replace words across a PDF.",
   "Una página por foto.": "One page per photo.",
-  "Extrae texto de un escaneo.": "Read text from a scan.",
+  "Busca y copia texto en todo el PDF.": "Search and copy text across the PDF.",
   "Abrir PDF": "Open PDF",
   "Ver guía de": "View guide for",
   "Modo claro": "Light mode",
@@ -454,16 +486,16 @@ export const english: Record<string, string> = {
   "Para copiar palabras de una foto, usa Reconocer texto. Convertirla en una página conserva la imagen.":
     "Use Recognize text to copy words from a photo. Converting a photo to a PDF preserves it as an image.",
   "Extraer texto con OCR": "Extract text with OCR",
-  "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT o Word. Papira reconoce español en tu dispositivo.":
-    "Turn a photo or a scanned page into text you can copy, correct and save as TXT or Word. Papira recognizes Spanish on your device.",
+  "Crea un PDF con texto seleccionable a partir de varias páginas escaneadas. También puedes reconocer una página en español y guardarla como TXT o Word.":
+    "Create a searchable PDF from multiple scanned pages. You can also recognize a single page in Spanish and save it as TXT or Word.",
   "Abrir PDF o imagen": "Open PDF or image",
   "Elige una imagen o un PDF escaneado.": "Choose an image or a scanned PDF.",
-  "Espera a que Papira lea la página y corrige las palabras que haga falta.":
-    "Let Papira read the page, then correct any errors.",
-  "Copia el resultado o guárdalo como TXT o Word antes de cerrar.":
-    "Copy the result or save it as TXT or Word before closing.",
-  "OCR significa reconocimiento óptico de caracteres. Por ejemplo, puedes copiar el número de una boleta fotografiada. Para leer otra página, selecciónala y pulsa OCR de nuevo. El texto se guarda por separado.":
-    "OCR stands for optical character recognition. You can use it to copy a receipt number from a photo. Select another page and choose OCR to read it. The text is saved separately.",
+  "Elige PDF completo y pulsa Crear PDF con texto.":
+    "Select Entire PDF and click Create searchable PDF.",
+  "Revisa cuántas páginas tienen texto y pulsa Descargar PDF.":
+    "Review how many pages have text and click Download PDF.",
+  "OCR significa reconocimiento óptico de caracteres. Para corregir palabras antes de guardarlas en TXT o Word, usa la opción de una sola página.":
+    "OCR stands for optical character recognition. Use single-page mode to correct words before saving to TXT or Word.",
   "Editar un PDF": "Edit a PDF",
   "Corrige texto existente, agrega nuevas líneas o inserta imágenes en tu PDF. Edita desde el navegador y guarda una copia en tu dispositivo.":
     "Correct existing text, add lines or insert images in a PDF. Edit in your browser and save a copy on your device.",

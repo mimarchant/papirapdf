@@ -46,10 +46,15 @@ const features = [
   ["sign", PenTool, "Firmar PDF", "Dibuja tu firma a mano."],
   ["replace", Replace, "Reemplazar texto", "Cambia palabras en todo el PDF."],
   ["photos", Images, "Imágenes a PDF", "Una página por foto."],
-  ["ocr", ScanText, "Reconocer texto", "Extrae texto de un escaneo."],
+  ["ocr", ScanText, "Reconocer texto", "Busca y copia texto en todo el PDF."],
   ["protect", LockKeyhole, "Proteger PDF", "Añade una contraseña de apertura."],
   ["word", FileText, "PDF a Word", "Descarga un DOCX editable."],
-  ["scan", Camera, "Escanear con cámara", "Recorta y reúne fotos en un PDF."],
+  [
+    "scan",
+    Camera,
+    "Escanear con cámara",
+    "Detecta bordes y corrige la perspectiva.",
+  ],
 ] as const;
 </script>
 <template>

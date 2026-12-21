@@ -71,14 +71,14 @@ export const tools = [
     slug: "ocr-pdf",
     title: "Extraer texto con OCR",
     description:
-      "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT o Word. Papira reconoce español en tu dispositivo.",
+      "Crea un PDF con texto seleccionable a partir de varias páginas escaneadas. También puedes reconocer una página en español y guardarla como TXT o Word.",
     cta: "Abrir PDF o imagen",
     steps: [
       "Elige una imagen o un PDF escaneado.",
-      "Espera a que Papira lea la página y corrige las palabras que haga falta.",
-      "Copia el resultado o guárdalo como TXT o Word antes de cerrar.",
+      "Elige PDF completo y pulsa Crear PDF con texto.",
+      "Revisa cuántas páginas tienen texto y pulsa Descargar PDF.",
     ],
-    note: "OCR significa reconocimiento óptico de caracteres. Por ejemplo, puedes copiar el número de una boleta fotografiada. Para leer otra página, selecciónala y pulsa OCR de nuevo. El texto se guarda por separado.",
+    note: "OCR significa reconocimiento óptico de caracteres. Para corregir palabras antes de guardarlas en TXT o Word, usa la opción de una sola página.",
   },
   {
     id: "protect",
@@ -111,13 +111,13 @@ export const tools = [
     slug: "escanear-pdf",
     title: "Escanear documentos a PDF",
     description:
-      "Usa la cámara de tu dispositivo o selecciona fotos. Recorta, gira y combina varias páginas en un PDF.",
+      "Fotografía una o varias hojas. Papira detecta sus bordes y ajusta la perspectiva para crear un PDF en tu dispositivo.",
     steps: [
       "Abre la cámara y permite el acceso o elige una foto.",
-      "Captura la hoja y ajusta el recorte con las esquinas.",
+      "Ajusta las cuatro esquinas y pulsa Vista previa para revisar la perspectiva.",
       "Añade otra página o pulsa Usar páginas y luego Descargar.",
     ],
-    note: "La cámara se apaga al revisar la captura. Las fotos se quedan en tu dispositivo.",
+    note: "Separa la hoja del fondo con un buen contraste. Si no se detectan los bordes, mueve las esquinas a mano.",
     cta: "Abrir cámara",
   },
   {
