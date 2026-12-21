@@ -34,8 +34,8 @@ export const tools = [
       "Dibuja tu firma sobre un PDF con el dedo, el lápiz o el ratón. Elige el color del trazo y descarga una copia desde el navegador.",
     steps: [
       "Abre el PDF y busca la página donde quieres firmar.",
-      "Con Firmar activo, dibuja tu firma en el espacio indicado.",
-      "Revisa el trazo y pulsa Descargar. Si necesitas repetirlo, usa Deshacer.",
+      "Dibuja en la hoja o pulsa Crear o usar firma guardada. Marca Guardar en este navegador para reutilizarla.",
+      "Mueve la firma insertada, ajusta su tamaño y pulsa Descargar.",
     ],
     note: "La firma es un dibujo. Papira no añade un certificado digital.",
   },
@@ -87,7 +87,7 @@ export const tools = [
     description:
       "Corrige texto existente, agrega nuevas líneas o inserta imágenes en tu PDF. Edita desde el navegador y guarda una copia en tu dispositivo.",
     steps: [
-      "Selecciona un PDF y pulsa la línea que quieras corregir.",
+      "Abre el PDF y pulsa una línea para corregirla. Si hay campos interactivos, pulsa Rellenar formulario.",
       "Escribe el cambio, ajusta el tamaño y pulsa Aplicar. Para añadir una línea, elige Texto.",
       "Revisa los espacios y descarga una copia.",
     ],

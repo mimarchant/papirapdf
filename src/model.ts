@@ -25,6 +25,7 @@ export type TextMark = TextStyle & {
 };
 export type Photo = {
   type: "image";
+  signature?: boolean;
   bytes: Uint8Array<ArrayBuffer>;
   x: number;
   y: number;
@@ -52,9 +53,11 @@ export type Page = {
   source: number;
   rotation: number;
   marks: Mark[];
+  answers?: Answers;
 };
 export type Preview = Dimensions & {
   lines: Line[];
+  fields: FormField[];
   png: Uint8Array<ArrayBuffer>;
 };
 export type Session = {
@@ -106,3 +109,17 @@ export function encode(text: string) {
     return n.toString(16).padStart(2, "0");
   }).join("");
 }
+
+export type Answers = [string, string][];
+export type FormField = {
+  name: string;
+  label: string;
+  value: string;
+  kind: "text" | "checkbox" | "radio" | "choice";
+  box: number[];
+  option?: string;
+  choices?: { label: string; value: string }[];
+  maxLength?: number;
+  multiline?: boolean;
+  required: boolean;
+};

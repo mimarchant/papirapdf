@@ -1,3 +1,4 @@
+import { formFields } from "./forms.ts";
 import mu, {
   type PDFPage,
   type PDFObject,
@@ -282,7 +283,7 @@ function apply(doc: PDFDocument, page: PDFPage, item: Pick<Page, "marks">) {
 
 export function preview(
   src: Source,
-  item: Pick<Page, "index" | "marks">,
+  item: Pick<Page, "index" | "marks" | "answers">,
   limit = 1750,
   detect = true,
 ): Preview {
@@ -294,6 +295,7 @@ export function preview(
       width = r - x,
       height = b - y;
     if (!width || !height) throw Error("Dimensiones inválidas.");
+    const fields = formFields(p, item.answers, detect);
     const lines = detect ? readLines(p) : [];
     apply(doc, p, item);
     p.destroy();
@@ -305,7 +307,7 @@ export function preview(
       false,
       true,
     );
-    return { width, height, lines, png: pix.asPNG().slice() };
+    return { width, height, lines, fields, png: pix.asPNG().slice() };
   } finally {
     pix?.destroy();
     p?.destroy();
@@ -330,17 +332,32 @@ export function exportPdf(
     for (const item of items) {
       let index = item.index;
       if (item.source !== 0) {
-        if (!extra.has(item.source))
-          extra.set(
-            item.source,
-            new mu.PDFDocument(sources[item.source].bytes),
-          );
+        if (!extra.has(item.source)) {
+          const other = new mu.PDFDocument(sources[item.source].bytes);
+          extra.set(item.source, other);
+          // graftPage copies contents but drops widgets. Bake only the appended
+          // document so that its values survive without colliding with the main form.
+          if (!other.getTrailer().get("Root", "AcroForm").isNull()) {
+            for (const entry of items) {
+              if (entry.source !== item.source || !entry.answers?.length)
+                continue;
+              const original = other.loadPage(entry.index);
+              try {
+                formFields(original, entry.answers, false);
+              } finally {
+                original.destroy();
+              }
+            }
+            other.bake(false, true);
+          }
+        }
         index = doc.countPages();
         doc.graftPage(-1, extra.get(item.source)!, item.index);
       }
       order.push(index);
       const p = doc.loadPage(index);
       try {
+        if (item.source === 0) formFields(p, item.answers, false);
         apply(doc, p, item);
         if (item.rotation) {
           const obj = p.getObject();

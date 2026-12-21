@@ -44,3 +44,15 @@ export const deleteDraft = () =>
     s.delete("title");
     return s.delete("active");
   });
+
+// Separate keys keep explicitly saved signatures independent of draft recovery.
+export type SavedSignature = { id: string; name: string; png: Blob };
+export const signatures = () =>
+  operation<SavedSignature[]>(
+    (s) => s.getAll(IDBKeyRange.bound("signature:", "signature:\uffff")),
+    "readonly",
+  );
+export const saveSignature = (value: SavedSignature) =>
+  operation((s) => s.put(value, "signature:" + value.id));
+export const deleteSignature = (id: string) =>
+  operation((s) => s.delete("signature:" + id));
