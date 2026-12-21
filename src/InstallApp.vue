@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "./i18n";
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { MonitorDown, Check, CloudDownload, X } from "@lucide/vue";
 defineProps<{ hidden: boolean }>();
@@ -92,50 +93,64 @@ async function offline(action: "status" | "prepare" | "remove") {
     v-show="!hidden"
     class="install-app"
     aria-haspopup="dialog"
-    :title="standalone ? 'Modo sin conexión' : 'Instalar Papira'"
-    :aria-label="standalone ? 'Modo sin conexión' : 'Instalar Papira'"
+    :title="standalone ? t('Modo sin conexión') : t('Instalar Papira')"
+    :aria-label="standalone ? t('Modo sin conexión') : t('Instalar Papira')"
     @click="
       dialog?.showModal();
       offline('status');
     "
   >
-    <MonitorDown /><span>{{ standalone ? "Sin conexión" : "Instalar" }}</span>
+    <MonitorDown /><span>{{
+      standalone ? t("Sin conexión") : t("Instalar")
+    }}</span>
   </button>
   <dialog class="install-dialog" ref="dialog" aria-labelledby="install-title">
     <div class="heading">
       <h2 id="install-title">
-        {{ standalone ? "Papira en tu equipo" : "Instalar Papira" }}
+        {{ standalone ? t("Papira en tu equipo") : t("Instalar Papira") }}
       </h2>
-      <button aria-label="Cerrar" @click="dialog?.close()"><X /></button>
+      <button :aria-label="t('Cerrar')" @click="dialog?.close()"><X /></button>
     </div>
     <template v-if="!standalone">
       <p v-if="prompt">
-        Abre el editor desde tu escritorio o pantalla de inicio.
+        {{ t("Abre el editor desde tu escritorio o pantalla de inicio.") }}
       </p>
       <button v-if="prompt" class="primary" @click="install">
-        <MonitorDown />Instalar Papira
+        <MonitorDown />{{ t("Instalar Papira") }}
       </button>
       <p v-else-if="ios">
-        Abre Papira en Safari, pulsa Compartir y elige «Añadir a pantalla de
-        inicio».
+        {{
+          t(
+            "Abre Papira en Safari, pulsa Compartir y elige «Añadir a pantalla de inicio».",
+          )
+        }}
       </p>
       <p v-else>
-        Busca «Instalar Papira» o «Añadir a pantalla de inicio» en el menú del
-        navegador. Si no aparece, puedes usar la web y preparar el modo sin
-        conexión.
+        {{
+          t(
+            "Busca «Instalar Papira» o «Añadir a pantalla de inicio» en el menú del navegador. Si no aparece, puedes usar la web y preparar el modo sin conexión.",
+          )
+        }}
       </p>
     </template>
-    <h3>Modo sin conexión</h3>
+    <h3>{{ t("Modo sin conexión") }}</h3>
     <p v-if="!supported">
-      Esta función requiere un navegador compatible y una conexión segura.
+      {{
+        t(
+          "Esta función requiere un navegador compatible y una conexión segura.",
+        )
+      }}
     </p>
     <template v-else>
       <p>
-        Guarda el editor y el OCR en español en este dispositivo (unos 17 MB).
-        La descarga solo incluye la aplicación.
+        {{
+          t(
+            "Guarda el editor y el OCR en español en este dispositivo (unos 17 MB). La descarga solo incluye la aplicación.",
+          )
+        }}
       </p>
       <p v-if="ready" class="offline-ready">
-        <Check />Listo para usar sin conexión
+        <Check />{{ t("Listo para usar sin conexión") }}
       </p>
       <button
         class="border"
@@ -144,13 +159,13 @@ async function offline(action: "status" | "prepare" | "remove") {
       >
         <CloudDownload v-if="!ready" />{{
           working
-            ? "Preparando…"
+            ? t("Preparando…")
             : ready
-              ? "Quitar descarga sin conexión"
-              : "Preparar para usar sin conexión"
+              ? t("Quitar descarga sin conexión")
+              : t("Preparar para usar sin conexión")
         }}
       </button>
-      <p v-if="error" aria-live="polite" class="error">{{ error }}</p>
+      <p v-if="error" aria-live="polite" class="error">{{ t(error) }}</p>
     </template>
   </dialog>
 </template>

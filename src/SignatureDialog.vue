@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "./i18n";
 import { nextTick, ref, shallowRef } from "vue";
 import { X, Trash2, Undo2, PenTool, Check } from "@lucide/vue";
 import {
@@ -140,7 +141,7 @@ async function create() {
       try {
         await saveSignature({
           id: crypto.randomUUID(),
-          name: name.value.trim() || "Firma " + (list.value.length + 1),
+          name: name.value.trim() || t("Firma") + " " + (list.value.length + 1),
           png,
         });
       } catch {
@@ -165,16 +166,20 @@ async function create() {
     @cancel="busy && $event.preventDefault()"
   >
     <div class="heading">
-      <h2 id="sign-title">Mis firmas</h2>
-      <button aria-label="Cerrar" :disabled="busy" @click="dialog?.close()">
+      <h2 id="sign-title">{{ t("Mis firmas") }}</h2>
+      <button
+        :aria-label="t('Cerrar')"
+        :disabled="busy"
+        @click="dialog?.close()"
+      >
         <X />
       </button>
     </div>
-    <p v-if="list.length">Elige una firma para insertarla.</p>
+    <p v-if="list.length">{{ t("Elige una firma para insertarla.") }}</p>
     <div v-for="s in list" :key="s.id" class="saved-sign">
       <button
         :disabled="busy"
-        :aria-label="'Insertar ' + s.name"
+        :aria-label="t('Insertar') + ' ' + s.name"
         @click="insert(s.png)"
       >
         <img :src="s.url" alt="" />{{ s.name }}
@@ -183,18 +188,19 @@ async function create() {
         class="delete"
         :disabled="busy"
         :aria-label="
-          (removeId === s.id ? 'Confirmar eliminación de ' : 'Eliminar ') +
-          s.name
+          (removeId === s.id
+            ? t('Confirmar eliminación de') + ' '
+            : t('Eliminar') + ' ') + s.name
         "
         @click="remove(s)"
       >
-        <Trash2 /><span v-if="removeId === s.id">Eliminar</span>
+        <Trash2 /><span v-if="removeId === s.id">{{ t("Eliminar") }}</span>
       </button>
     </div>
     <div class="heading draw-title">
-      <h3>Nueva firma</h3>
+      <h3>{{ t("Nueva firma") }}</h3>
       <button @click="reset" :disabled="!hasInk || busy">
-        <Undo2 />Limpiar
+        <Undo2 />{{ t("Limpiar") }}
       </button>
     </div>
     <div class="signature-pad">
@@ -202,14 +208,14 @@ async function create() {
         ref="pad"
         width="1200"
         height="450"
-        aria-label="Dibuja tu firma"
+        :aria-label="t('Dibuja tu firma')"
         @pointerdown="draw($event, true)"
         @pointermove="draw($event)"
         @pointerup="endDraw"
         @pointercancel="endDraw"
         @lostpointercapture="endDraw"
       />
-      <span v-if="!hasInk"><PenTool />Firma aquí</span>
+      <span v-if="!hasInk"><PenTool />{{ t("Firma aquí") }}</span>
     </div>
     <div class="inks">
       <button
@@ -219,35 +225,41 @@ async function create() {
           '#195747': 'Verde',
         }"
         :key="hex"
-        :aria-label="label"
+        :aria-label="t(label)"
         :style="{ '--ink': hex }"
         :aria-pressed="color === hex"
         @click="color = hex"
       />
     </div>
     <label v-if="storage" class="checkbox"
-      ><input type="checkbox" v-model="remember" />Guardar en este
-      navegador</label
+      ><input type="checkbox" v-model="remember" />{{
+        t("Guardar en este navegador")
+      }}</label
     >
     <label v-if="remember"
-      >Nombre de la firma<input
-        v-model="name"
-        maxlength="40"
-        placeholder="Personal"
+      >{{ t("Nombre de la firma")
+      }}<input v-model="name" maxlength="40" :placeholder="t('Personal')"
     /></label>
     <p v-if="remember">
-      Quien use este perfil podrá reutilizarla. Evita guardarla en equipos
-      compartidos.
+      {{
+        t(
+          "Quien use este perfil podrá reutilizarla. Evita guardarla en equipos compartidos.",
+        )
+      }}
     </p>
     <p v-else-if="!storage">
-      El almacenamiento está bloqueado. Puedes firmar sin guardar.
+      {{ t("El almacenamiento está bloqueado. Puedes firmar sin guardar.") }}
     </p>
     <p v-else>
-      La firma se inserta como imagen. Puedes moverla y cambiar su tamaño.
+      {{
+        t(
+          "La firma se inserta como imagen. Puedes moverla y cambiar su tamaño.",
+        )
+      }}
     </p>
-    <p v-if="error" class="error" aria-live="polite">{{ error }}</p>
+    <p v-if="error" class="error" aria-live="polite">{{ t(error) }}</p>
     <button class="primary" @click="create" :disabled="!hasInk || busy">
-      <Check />{{ remember ? "Guardar e insertar" : "Insertar firma" }}
+      <Check />{{ remember ? t("Guardar e insertar") : t("Insertar firma") }}
     </button>
   </dialog>
 </template>
