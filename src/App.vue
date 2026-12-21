@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import CompareDialog from "./CompareDialog.vue";
+import SupportPanel from "./SupportPanel.vue";
+import { supportLinks } from "./support";
 import LanguageButton from "./LanguageButton.vue";
 import { t } from "./i18n";
 import { draftLabel, readDraft, writeDraft, deleteDraft } from "./draft";
@@ -20,6 +22,7 @@ import {
 import {
   Search,
   CircleHelp,
+  Coffee,
   History,
   FileDown,
   LockKeyhole,
@@ -91,6 +94,14 @@ const store = useDocument();
 const { sources, history, future, pages, index, page, title } =
   storeToRefs(store);
 const { commit } = store;
+const support = ref<InstanceType<typeof SupportPanel>>();
+const providers = webBuild
+  ? supportLinks({
+      paypal: import.meta.env.VITE_PAYPAL_ME_URL,
+      mercadoPago: import.meta.env.VITE_MERCADO_PAGO_URL,
+      sponsors: import.meta.env.VITE_GITHUB_SPONSORS_URL,
+    })
+  : [];
 const exporting = ref<InstanceType<typeof ExportDialog>>(),
   ocr = ref<InstanceType<typeof OcrDialog>>();
 const err = ref(""),
@@ -971,6 +982,12 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         ><LayoutGrid /><span>{{ t("Herramientas") }}</span></a
       >
     </template>
+    <SupportPanel
+      v-if="providers.length"
+      ref="support"
+      :providers="providers"
+      :editing="!!page"
+    />
     <InstallApp v-if="webBuild" :hidden="!!page" />
     <LanguageButton />
     <button
@@ -1475,6 +1492,16 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         )
       }}
     </p>
+    <button
+      v-if="providers.length"
+      class="entry border"
+      @click="
+        more?.close();
+        support?.open();
+      "
+    >
+      {{ t("Invítame un café") }}<Coffee />
+    </button>
     <div class="actions">
       <LanguageButton />
       <button @click="dark = !dark">
@@ -1569,7 +1596,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
   <CompareDialog ref="comparison" />
   <SignatureDialog ref="signatureDialog" @insert="placeImage($event, true)" />
   <FormDialog ref="formDialog" />
-  <ExportDialog ref="exporting" />
+  <ExportDialog ref="exporting" @download-started="support?.invite()" />
   <OcrDialog ref="ocr" />
   <dialog ref="search" @cancel="replacing && $event.preventDefault()">
     <div class="heading">

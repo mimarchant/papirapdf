@@ -83,6 +83,7 @@ function metadata(page, url) {
 
 // Render the same Vue tree used by the client. Production only serves files.
 const vite = await createServer({
+  mode: "production",
   server: { middlewareMode: true, watch: null, hmr: false },
   optimizeDeps: { noDiscovery: true },
 });

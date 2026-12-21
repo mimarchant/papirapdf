@@ -98,6 +98,22 @@ La portada web carga la interfaz, los estilos y las fuentes. Al abrir un archivo
 
 En Cloudflare Workers con recursos estáticos, `public/_headers` define un año de caché para los archivos con hash de `/assets/`. El HTML conserva la revalidación predeterminada. Si un Worker genera las respuestas por código, comprueba sus cabeceras por separado. Consulta la [documentación de Cloudflare](https://developers.cloudflare.com/workers/static-assets/headers/).
 
+## Aportes voluntarios
+
+Para activar **Invítame un café** en la web, define al menos una variable de compilación en Cloudflare o en `.env.local` para desarrollo. Usa solo enlaces públicos de tus propias cuentas. Cualquier valor con el prefijo `VITE_` queda visible en la aplicación. Nunca incluyas contraseñas, claves privadas ni tokens de acceso.
+
+| Variable | Enlace HTTPS |
+| --- | --- |
+| `VITE_MERCADO_PAGO_URL` | Link de pago para Chile en `mpago.la`, `link.mercadopago.cl` o `mercadopago.cl/link/…` |
+| `VITE_PAYPAL_ME_URL` | Perfil de PayPal.Me en `paypal.me/…` o `www.paypal.com/paypalme/…` |
+| `VITE_GITHUB_SPONSORS_URL` | Perfil de patrocinio ya activo en `github.com/sponsors/…` |
+
+Vuelve a ejecutar `npm run build` después de modificar los enlaces. Las variables deben estar disponibles durante la compilación, incluido el paso de generación de páginas estáticas. Verifica el destinatario de cada enlace antes de publicar. El editor revisa el formato y el dominio, pero desconoce el titular y el estado de la cuenta.
+
+Cada opción es independiente. Si ninguna está configurada correctamente, el botón queda oculto. El HTML autónomo siempre omite los aportes. En la web, se puede abrir el panel desde el encabezado o desde **Más** en el editor móvil. Al iniciar una descarga de PDF o PNG con conexión, aparece una invitación que se puede cerrar. Se muestra como máximo una vez por carga de la aplicación y se omite si ya abriste el panel.
+
+Los proveedores se abren en otra pestaña solo al elegirlos. Papira no carga scripts de pago ni comparte el documento o el nombre del archivo.
+
 ## Pruebas
 
 ```sh

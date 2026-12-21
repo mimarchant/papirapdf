@@ -1,4 +1,12 @@
 export const english: Record<string, string> = {
+  "Invítame un café": "Buy me a coffee",
+  "¿Te sirvió Papira?": "Was Papira helpful?",
+  "Papira es gratis. Si te ahorró tiempo, puedes ayudarme a seguir mejorándola.":
+    "Papira is free. If it saved you time, you can help me keep improving it.",
+  "El enlace se abre en otra pestaña. Tu PDF se queda en tu dispositivo.":
+    "The link opens in a new tab. Your PDF stays on your device.",
+  Internacional: "International",
+  "Código abierto": "Open source",
   "Arrastra para reordenar o usa Alt + ↑/↓":
     "Drag to reorder or press Alt + ↑/↓",
   "Comparar PDF": "Compare PDFs",
