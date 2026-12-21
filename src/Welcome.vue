@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { t } from "./i18n";
 import {
+  Camera,
+  FileText,
   ArrowRight,
   Columns2,
   ArrowUpRight,
@@ -45,6 +47,9 @@ const features = [
   ["replace", Replace, "Reemplazar texto", "Cambia palabras en todo el PDF."],
   ["photos", Images, "Imágenes a PDF", "Una página por foto."],
   ["ocr", ScanText, "Reconocer texto", "Extrae texto de un escaneo."],
+  ["protect", LockKeyhole, "Proteger PDF", "Añade una contraseña de apertura."],
+  ["word", FileText, "PDF a Word", "Descarga un DOCX editable."],
+  ["scan", Camera, "Escanear con cámara", "Recorta y reúne fotos en un PDF."],
 ] as const;
 </script>
 <template>
@@ -83,10 +88,12 @@ const features = [
         </template>
         <div class="start">
           <button class="primary" @click="emit('open', landing?.id ?? 'edit')">
-            <Upload />{{
+            <Camera v-if="landing?.id === 'scan'" /><Upload v-else />{{
               landing && "cta" in landing ? t(landing.cta) : t("Abrir PDF")
             }}</button
-          ><span>{{ t("o arrastra tus archivos aquí") }}</span>
+          ><span v-if="landing?.id !== 'scan'">{{
+            t("o arrastra tus archivos aquí")
+          }}</span>
         </div>
         <div v-if="landing" class="privacy">
           <LockKeyhole />{{ t("Tus archivos se quedan en este dispositivo.") }}
@@ -166,7 +173,10 @@ const features = [
       </div>
     </section>
     <div class="more-links" v-if="online">
-      <a v-for="item in tools.slice(6)" :key="item.id" :href="toolPath(item)"
+      <a
+        v-for="item in tools.slice(features.length)"
+        :key="item.id"
+        :href="toolPath(item)"
         >{{ t(item.title) }}<ArrowRight
       /></a>
     </div>

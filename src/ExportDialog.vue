@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { t, language } from "./i18n";
-import { ref } from "vue";
-import { X, Download } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
+import { X, Download, LockKeyhole } from "@lucide/vue";
 import { defaults, encode, message } from "./model";
 import { useDocument } from "./document";
+import { downloadFile, wordType } from "./download";
 import { engine } from "./engine";
 const emit = defineEmits<{ downloadStarted: [] }>();
 const doc = useDocument();
@@ -15,12 +16,27 @@ const range = ref(""),
 const watermarkField = ref<HTMLInputElement>(),
   compressionField = ref<HTMLSelectElement>();
 const settings = ref({ ...defaults });
+const protect = ref(false),
+  password = ref(""),
+  confirmation = ref("");
+const pdf = computed(() => mode.value === "all" || mode.value === "range");
+function clearSecrets() {
+  password.value = confirmation.value = "";
+}
+watch(protect, clearSecrets);
+watch(mode, () => {
+  rangeError.value = "";
+  if (!pdf.value) protect.value = false;
+});
 function open(value = "all") {
-  mode.value = value === "range" || value === "png" ? value : "all";
+  clearSecrets();
+  mode.value = ["range", "png", "word"].includes(value) ? value : "all";
+  protect.value = value === "protect";
   range.value = String(doc.index + 1);
   rangeError.value = "";
   settings.value = { ...defaults, numbering: value === "number" };
   exporting.value?.showModal();
+  exporting.value?.scrollTo(0, 0);
   if (value === "watermark") watermarkField.value?.focus();
   if (value === "compress") compressionField.value?.focus();
 }
@@ -42,38 +58,47 @@ async function download() {
       }
       list = Array.from(ids, (i) => doc.pages[i]);
     }
-    const png = mode.value === "png";
-    const opts = png
-      ? { ...defaults }
-      : { ...settings.value, watermark: settings.value.watermark.trim() };
-    encode(opts.watermark);
-    const bytes = await engine.export(
-      doc.sources,
-      png ? [doc.page] : list,
-      opts,
-      png,
-    );
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([bytes], { type: png ? "image/png" : "application/pdf" }),
-    );
-    a.download =
-      doc.title.replace(/\.pdf$/i, "") +
-      (png
-        ? (language.value === "en" ? "-page-" : "-pagina-") +
-          (doc.index + 1) +
-          ".png"
-        : mode.value === "range"
-          ? language.value === "en"
-            ? "-selection.pdf"
-            : "-seleccion.pdf"
-          : language.value === "en"
-            ? "-edited.pdf"
-            : "-editado.pdf");
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    const base = doc.title.replace(/\.pdf$/i, "");
+    const en = language.value === "en";
+    if (mode.value === "word") {
+      downloadFile(
+        await engine.word(doc.sources, list),
+        base + ".docx",
+        wordType,
+      );
+    } else {
+      const png = mode.value === "png";
+      const opts = png
+        ? { ...defaults }
+        : { ...settings.value, watermark: settings.value.watermark.trim() };
+      encode(opts.watermark);
+      const locked = !png && protect.value;
+      if (locked && !password.value.trim())
+        throw Error("Escribe una contraseña.");
+      if (locked && password.value !== confirmation.value)
+        throw Error("Las contraseñas no coinciden.");
+      const bytes = await engine.export(
+        doc.sources,
+        png ? [doc.page] : list,
+        opts,
+        png,
+        locked ? password.value : undefined,
+      );
+      const suffix = png
+        ? (en ? "-page-" : "-pagina-") + (doc.index + 1) + ".png"
+        : locked
+          ? en
+            ? "-protected.pdf"
+            : "-protegido.pdf"
+          : mode.value === "range"
+            ? en
+              ? "-selection.pdf"
+              : "-seleccion.pdf"
+            : en
+              ? "-edited.pdf"
+              : "-editado.pdf";
+      downloadFile(bytes, base + suffix, png ? "image/png" : "application/pdf");
+    }
     exporting.value?.close();
     emit("downloadStarted");
   } catch (e) {
@@ -84,9 +109,14 @@ async function download() {
 }
 </script>
 <template>
-  <dialog ref="exporting" @cancel="saving && $event.preventDefault()">
+  <dialog
+    ref="exporting"
+    aria-labelledby="export-title"
+    @close="clearSecrets"
+    @cancel="saving && $event.preventDefault()"
+  >
     <div class="heading">
-      <h2>{{ t("Descargar") }}</h2>
+      <h2 id="export-title">{{ t("Descargar") }}</h2>
       <button
         :title="t('Cerrar')"
         :disabled="saving"
@@ -101,13 +131,21 @@ async function download() {
         }}<select v-model="mode">
           <option value="all">{{ t("Todo el PDF") }}</option>
           <option value="range">{{ t("Páginas seleccionadas (PDF)") }}</option>
+          <option value="word">{{ t("Word editable (.docx)") }}</option>
           <option value="png">{{ t("Página actual (PNG)") }}</option>
         </select></label
       >
       <label v-if="mode === 'range'"
         >{{ t("Páginas") }}<input v-model="range" :placeholder="t('1, 3-5')"
       /></label>
-      <template v-if="mode !== 'png'">
+      <p v-if="mode === 'word'">
+        {{
+          t(
+            "El texto y las imágenes pasan a Word. Las tablas y columnas pueden cambiar. Las páginas sin texto se guardan como imágenes. Para editar un escaneo, usa OCR y luego Guardar Word.",
+          )
+        }}
+      </p>
+      <template v-if="pdf">
         <label
           >{{ t("Compresión")
           }}<select ref="compressionField" v-model="settings.compression">
@@ -140,12 +178,37 @@ async function download() {
             t("Numerar páginas al pie")
           }}</label
         >
+        <label class="checkbox"
+          ><input type="checkbox" v-model="protect" /><LockKeyhole />{{
+            t("Proteger con contraseña")
+          }}</label
+        >
+        <div v-if="protect" class="passwords">
+          <label
+            >{{ t("Contraseña de apertura")
+            }}<input
+              type="password"
+              v-model="password"
+              autocomplete="new-password"
+          /></label>
+          <label
+            >{{ t("Repetir contraseña")
+            }}<input
+              type="password"
+              v-model="confirmation"
+              autocomplete="new-password"
+          /></label>
+          <p>
+            {{
+              t(
+                "Solo la copia PDF se cifra con AES-256. El borrador local queda sin cifrar. Guarda la contraseña para abrir la copia en tu lector de PDF.",
+              )
+            }}
+          </p>
+        </div>
       </template>
       <p
-        v-if="
-          mode !== 'png' &&
-          doc.pages.some((p) => p.source !== 0 && p.answers?.length)
-        "
+        v-if="pdf && doc.pages.some((p) => p.source !== 0 && p.answers?.length)"
       >
         {{
           t(
@@ -153,9 +216,15 @@ async function download() {
           )
         }}
       </p>
-      <p class="error" v-if="rangeError">{{ t(rangeError) }}</p>
+      <p role="status" class="error" v-if="rangeError">{{ t(rangeError) }}</p>
       <button class="primary" @click="download">
-        <Download />{{ saving ? t("Preparando…") : t("Guardar copia") }}
+        <Download />{{
+          saving
+            ? t("Preparando…")
+            : mode === "word"
+              ? t("Guardar Word")
+              : t("Guardar copia")
+        }}
       </button>
     </fieldset>
   </dialog>
@@ -166,5 +235,25 @@ fieldset {
   border: 0;
   margin: 0;
   min-width: 0;
+}
+fieldset .checkbox {
+  gap: 6px;
+}
+.passwords p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+@media (max-height: 825px) {
+  dialog {
+    padding: 16px;
+  }
+  fieldset label,
+  fieldset .primary {
+    margin-top: 11px;
+  }
+  fieldset .primary {
+    padding: 10px;
+  }
 }
 </style>
