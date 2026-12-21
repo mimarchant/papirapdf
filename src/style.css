@@ -1433,3 +1433,15 @@ dialog::backdrop {
     padding: 8px 5px;
   }
 }
+.tool-card:nth-child(7) i {
+  background: #f8e5eb;
+  color: #a33655;
+}
+.tool-card:nth-child(8) i {
+  background: #dfebff;
+  color: #225bab;
+}
+.tool-card:nth-child(9) i {
+  background: #ddf2ef;
+  color: #17665c;
+}

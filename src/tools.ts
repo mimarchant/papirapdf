@@ -71,14 +71,54 @@ export const tools = [
     slug: "ocr-pdf",
     title: "Extraer texto con OCR",
     description:
-      "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT. Papira reconoce español en tu dispositivo.",
+      "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT o Word. Papira reconoce español en tu dispositivo.",
     cta: "Abrir PDF o imagen",
     steps: [
       "Elige una imagen o un PDF escaneado.",
       "Espera a que Papira lea la página y corrige las palabras que haga falta.",
-      "Copia el resultado o pulsa Guardar TXT antes de cerrar.",
+      "Copia el resultado o guárdalo como TXT o Word antes de cerrar.",
     ],
     note: "OCR significa reconocimiento óptico de caracteres. Por ejemplo, puedes copiar el número de una boleta fotografiada. Para leer otra página, selecciónala y pulsa OCR de nuevo. El texto se guarda por separado.",
+  },
+  {
+    id: "protect",
+    slug: "proteger-pdf",
+    title: "Proteger un PDF con contraseña",
+    description:
+      "Cifra una copia de tu PDF con AES-256 desde el navegador. Puedes proteger todas las páginas o solo una selección.",
+    steps: [
+      "Abre un PDF sin contraseña.",
+      "Escribe la contraseña dos veces y elige las páginas.",
+      "Pulsa Guardar copia y ábrela con tu lector de PDF.",
+    ],
+    note: "La contraseña se aplica solo al archivo descargado. Papira no la guarda ni puede recuperarla.",
+  },
+  {
+    id: "word",
+    slug: "pdf-a-word",
+    title: "Convertir PDF a Word",
+    description:
+      "Convierte el texto y las imágenes de un PDF en un documento DOCX que puedes editar en Word.",
+    steps: [
+      "Selecciona el PDF que quieres convertir.",
+      "En Descargar, selecciona Word editable (.docx).",
+      "Pulsa Guardar Word y revisa el documento.",
+    ],
+    note: "El diseño puede cambiar. Para convertir una foto en texto editable, usa OCR y guarda el resultado en Word.",
+  },
+  {
+    id: "scan",
+    slug: "escanear-pdf",
+    title: "Escanear documentos a PDF",
+    description:
+      "Usa la cámara de tu dispositivo o selecciona fotos. Recorta, gira y combina varias páginas en un PDF.",
+    steps: [
+      "Abre la cámara y permite el acceso o elige una foto.",
+      "Captura la hoja y ajusta el recorte con las esquinas.",
+      "Añade otra página o pulsa Usar páginas y luego Descargar.",
+    ],
+    note: "La cámara se apaga al revisar la captura. Las fotos se quedan en tu dispositivo.",
+    cta: "Abrir cámara",
   },
   {
     id: "edit",

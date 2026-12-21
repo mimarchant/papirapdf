@@ -49,10 +49,28 @@ En el mismo menú pulsa **Preparar para usar sin conexión** y espera el aviso d
 
 El proceso de compilación genera el servicio de caché con una lista de recursos y una versión basada en su contenido. Cuando hay una descarga previa, la nueva versión prepara todos los recursos antes de activarse al cerrar las pestañas anteriores. Para comprobarlo en local usa la compilación web con `npm run preview` en localhost. El HTML autónomo funciona sin instalar la PWA.
 
+## Proteger PDF
+
+Pulsa **Proteger PDF** en la portada o marca **Proteger con contraseña** en **Descargar**. Escribe dos veces la contraseña de apertura. Puedes guardar todo el PDF o un intervalo. MuPDF cifra la copia con AES-256 y Papira comprueba que se pueda abrir con la contraseña antes de ofrecer la descarga. El límite es de 127 bytes en UTF-8. Guarda la clave en un lugar seguro.
+
+La protección se aplica solo a la copia PDF. El original, los borradores locales y las descargas DOCX, PNG o TXT no se cifran con esta opción. Papira no guarda la contraseña con el borrador. Abre la copia protegida con un lector de PDF que admita contraseñas.
+
+## PDF a Word
+
+Abre **PDF a Word** o elige **Word editable (.docx)** en **Descargar**. El archivo incluye todas las páginas en el orden del editor. Se convierte el texto seleccionable en párrafos editables con formato básico y se incluyen imágenes y saltos de página. Comprueba el resultado, especialmente en documentos con columnas, tablas, dibujos, formularios o fuentes especiales. La distribución y el número final de páginas pueden variar. El texto que ocultes con **Cubrir** puede seguir apareciendo en Word.
+
+Las páginas sin texto se conservan como imágenes. Para obtener texto editable de un escaneo, abre **OCR** en la página, revisa el texto reconocido en español y pulsa **Guardar Word**. Esta opción guarda solo el texto corregido de esa página.
+
+## Escanear con cámara
+
+Usa **Escanear con cámara** en la portada o **Escanear** en el panel de páginas o en **Más**. El navegador pide acceso a la cámara al iniciar esta herramienta. Si no hay cámara disponible o prefieres no dar permiso, usa **Elegir foto**. La captura en vivo requiere un navegador compatible y un contexto seguro, como HTTPS o localhost.
+
+Recorta arrastrando las esquinas o moviéndolas con las flechas, gira la captura o activa **Grises** para aumentar el contraste. Con **Otra página** puedes seguir capturando y quitar tomas desde sus miniaturas. **Usar páginas** lleva las fotos al editor para ordenarlas y descargarlas como PDF, o las añade al final del documento abierto. La cámara se detiene al revisar una foto, al ocultar la pestaña o al cerrar el panel.
+
 ## Imágenes, OCR y exportación
 
 - **Imágenes a PDF** crea una página por cada PNG, JPEG o WebP. Puedes ordenarlas con el panel de páginas antes de descargar.
-- **Reconocer texto** abre un PDF o una imagen. En el editor pulsa **OCR** para leer la página actual en español. Revisa el resultado, cópialo o guárdalo como TXT antes de cerrar el cuadro. La web descarga los recursos de OCR al solicitar el reconocimiento. La versión autónoma los incluye en el HTML. El reconocimiento puede equivocarse, en especial en fotografías borrosas o manuscritos. El escaneo sigue siendo una imagen y el texto reconocido no se incrusta en el PDF.
+- **Reconocer texto** abre un PDF o una imagen. En el editor pulsa **OCR** para leer la página actual en español. Revisa el resultado, cópialo o guárdalo como TXT o Word antes de cerrar el cuadro. La web descarga los recursos de OCR al solicitar el reconocimiento. La versión autónoma los incluye en el HTML. El reconocimiento puede equivocarse, en especial en fotografías borrosas o manuscritos. El escaneo sigue siendo una imagen y el texto reconocido no se incrusta en el PDF.
 - En **Descargar**, puedes añadir una marca de agua centrada y numerar al pie las páginas del PDF según el orden de exportación. Estas opciones solo afectan a la copia descargada.
 - La compresión **Básica** comprime los flujos del PDF. **Optimizada** también busca recursos duplicados. **Alta** intenta recomprimir con JPEG las imágenes RGB grandes compatibles y puede reducir su calidad. El tamaño final depende del contenido.
 
@@ -90,7 +108,7 @@ npm run dev
 
 Ambos comandos verifican los tipos. Para probar la web compilada, usa `npm run preview`. Publica **todo el contenido de `dist/`**, incluidos `assets/` y `_headers`. El HTML de la web requiere un servidor HTTP.
 
-La compilación web genera la portada y diez guías con enlaces directos a cada herramienta. Entra en una guía desde **Ver guía** o usa el botón de la tarjeta para elegir un archivo directamente. El HTML autónomo conserva los accesos directos sin enlaces a otras páginas.
+La compilación web genera la portada y trece guías con enlaces directos a cada herramienta. Entra en una guía desde **Ver guía** o usa el botón de la tarjeta para elegir un archivo directamente. El HTML autónomo conserva los accesos directos sin enlaces a otras páginas.
 
 Las rutas y los textos están en `src/tools.ts`. El script `scripts/prerender.mjs` genera el HTML estático, los metadatos sociales, los datos estructurados, el sitemap y robots.txt. Si cambias de dominio, actualiza la constante `origin` del script y vuelve a compilar. Las vistas previas apuntan a las URL canónicas de producción.
 
@@ -136,7 +154,7 @@ Puedes omitir la instalación de Chromium si defines `CHROMIUM_PATH` con la ruta
 - El motor extrae líneas horizontales y elimina sus caracteres mediante una operación de redacción de MuPDF. Luego escribe texto PDF seleccionable con la fuente y el color indicados. Si la línea combina estilos, se usa un único estilo para el reemplazo.
 - La edición se hace por línea, sin redistribución de párrafos. Una página escaneada sin capa de texto admite OCR y anotaciones. Los fragmentos girados, los textos convertidos en curvas y las fuentes con mapas de caracteres especiales pueden no detectarse correctamente.
 - Papira intenta reutilizar las fuentes simples Type 1 o TrueType con codificación WinAnsi cuando reconoce los caracteres de la sustitución. En otros casos, usa Helvetica, Times o Courier y sus variantes. Admite español y símbolos latinos comunes. Las métricas pueden variar respecto de la tipografía original. Comprueba especialmente columnas, fondos, líneas muy próximas y textos que pueden superponerse.
-- Los PDF cifrados con contraseña no son compatibles. Unir páginas puede perder enlaces y anotaciones del documento añadido. Una firma dibujada no es una firma criptográfica. Modificar un documento firmado puede invalidar su firma.
+- El editor requiere un PDF de entrada sin contraseña. Unir páginas puede perder enlaces y anotaciones del documento añadido. Una firma dibujada no es una firma criptográfica. Modificar un documento firmado puede invalidar su firma.
 - Cubrir pone un rectángulo blanco. No uses esta aplicación para anonimizar información confidencial ni para certificar su eliminación completa.
 - La edición de documentos muy grandes puede requerir bastante memoria y tiempo.
 
@@ -144,4 +162,4 @@ Puedes omitir la instalación de Chromium si defines `CHROMIUM_PATH` con la ruta
 
 El motor mupdf 1.28.6 de Artifex se ofrece bajo AGPL-3.0-or-later y también dispone de licencia comercial. Revisa las condiciones antes de publicar o distribuir el proyecto. Se incluye el texto en licencias/MuPDF.txt y los avisos de Vue, Lucide, Manrope y Lora en licencias/. Ver también https://mupdf.com y https://artifex.com/licensing/.
 
-En `licencias/` también se incluyen los avisos de Pinia, Comlink y Tesseract.js. El OCR usa Tesseract.js y Tesseract.js Core (Apache 2.0), con el modelo en español de `@tesseract.js-data/spa` (variante `4.0.0_best_int`).
+La exportación DOCX usa zlibjs 0.3.1 (MIT) para empaquetar el documento. En `licencias/` también se incluyen los avisos de Pinia, Comlink y Tesseract.js. El OCR usa Tesseract.js y Tesseract.js Core (Apache 2.0), con el modelo en español de `@tesseract.js-data/spa` (variante `4.0.0_best_int`).

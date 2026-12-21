@@ -1,4 +1,84 @@
 export const english: Record<string, string> = {
+  "Proteger un PDF con contraseña": "Protect a PDF with a password",
+  "Cifra una copia de tu PDF con AES-256 desde el navegador. Puedes proteger todas las páginas o solo una selección.":
+    "Encrypt a copy of your PDF with AES-256 in your browser. Protect the whole document or selected pages.",
+  "Abre un PDF sin contraseña.": "Open a PDF without a password.",
+  "Escribe la contraseña dos veces y elige las páginas.":
+    "Enter your password twice and select the pages.",
+  "Pulsa Guardar copia y ábrela con tu lector de PDF.":
+    "Click Save copy and open it in your PDF reader.",
+  "La contraseña se aplica solo al archivo descargado. Papira no la guarda ni puede recuperarla.":
+    "The password applies only to the downloaded file. Papira cannot store or recover it.",
+  "Convertir PDF a Word": "Convert PDF to Word",
+  "Convierte el texto y las imágenes de un PDF en un documento DOCX que puedes editar en Word.":
+    "Turn PDF text and images into a DOCX document you can edit in Word.",
+  "Selecciona el PDF que quieres convertir.":
+    "Select the PDF you want to convert.",
+  "En Descargar, selecciona Word editable (.docx).":
+    "In Download, choose Editable Word (.docx).",
+  "Pulsa Guardar Word y revisa el documento.":
+    "Click Save Word and review your document.",
+  "El diseño puede cambiar. Para convertir una foto en texto editable, usa OCR y guarda el resultado en Word.":
+    "Layout may change. To turn a photo into editable text, use OCR and save the result in Word.",
+  "Escanear documentos a PDF": "Scan documents to PDF",
+  "Usa la cámara de tu dispositivo o selecciona fotos. Recorta, gira y combina varias páginas en un PDF.":
+    "Use your device camera or choose photos. Crop, rotate and combine multiple pages into a PDF.",
+  "Abre la cámara y permite el acceso o elige una foto.":
+    "Open the camera and allow access or choose a photo.",
+  "Captura la hoja y ajusta el recorte con las esquinas.":
+    "Capture the page and drag the corners to crop it.",
+  "Añade otra página o pulsa Usar páginas y luego Descargar.":
+    "Add another page or choose Use pages and then Download.",
+  "La cámara se apaga al revisar la captura. Las fotos se quedan en tu dispositivo.":
+    "The camera turns off when you review a shot. Photos stay on your device.",
+  "Word editable (.docx)": "Editable Word (.docx)",
+  "Guardar Word": "Save Word",
+  "Proteger con contraseña": "Protect with a password",
+  "Contraseña de apertura": "Password to open the PDF",
+  "Repetir contraseña": "Repeat password",
+  "Escribe una contraseña.": "Enter a password.",
+  "Las contraseñas no coinciden.": "The passwords do not match.",
+  "Solo la copia PDF se cifra con AES-256. El borrador local queda sin cifrar. Guarda la contraseña para abrir la copia en tu lector de PDF.":
+    "Only the PDF copy is encrypted with AES-256. The local draft remains unencrypted. Keep your password to open the copy in your PDF reader.",
+  "El texto y las imágenes pasan a Word. Las tablas y columnas pueden cambiar. Las páginas sin texto se guardan como imágenes. Para editar un escaneo, usa OCR y luego Guardar Word.":
+    "Word includes text and images. Tables and columns may change. Pages without text are saved as images. To edit a scan, use OCR and then Save Word.",
+  "Usa una contraseña de hasta 127 bytes, sin caracteres de control ni solo espacios.":
+    "Use a password of up to 127 bytes, without control characters or only spaces.",
+  "No se pudo proteger el PDF. Prueba con otra contraseña.":
+    "Could not protect the PDF. Try another password.",
+  Escanear: "Scan",
+  "Escanear con cámara": "Scan with camera",
+  "Proteger PDF": "Protect PDF",
+  "Añade una contraseña de apertura.": "Require a password to open it.",
+  "PDF a Word": "PDF to Word",
+  "Descarga un DOCX editable.": "Download an editable DOCX.",
+  "Recorta y reúne fotos en un PDF.": "Crop and combine photos into a PDF.",
+  "Abrir cámara": "Open camera",
+  "Esquina superior izquierda": "Top left corner",
+  "Esquina superior derecha": "Top right corner",
+  "Esquina inferior izquierda": "Bottom left corner",
+  "Esquina inferior derecha": "Bottom right corner",
+  "La cámara está en pausa.": "Camera paused.",
+  "No se pudo activar la cámara. Revisa los permisos o elige una foto.":
+    "Camera unavailable. Check permissions or choose a photo.",
+  "No se pudo leer la foto. Elige una imagen JPG o PNG.":
+    "Could not read the photo. Choose a JPG or PNG image.",
+  "No se pudo guardar la página. Vuelve a intentarlo.":
+    "Could not save the page. Try again.",
+  "Arrastra las esquinas para recortar la página.":
+    "Drag the corners to crop the page.",
+  "Encuadra el documento con buena luz. Las fotos se procesan en este dispositivo.":
+    "Frame the document in good lighting. Photos are processed on this device.",
+  "Preparando la cámara…": "Starting the camera…",
+  Repetir: "Retake",
+  Girar: "Rotate",
+  Grises: "Grayscale",
+  "Elegir foto": "Choose photo",
+  Reintentar: "Retry",
+  Capturar: "Capture",
+  "Quitar página": "Remove page",
+  "Otra página": "Add page",
+  "Usar páginas": "Use pages",
   "Invítame un café": "Buy me a coffee",
   "¿Te sirvió Papira?": "Was Papira helpful?",
   "Papira es gratis. Si te ahorró tiempo, puedes ayudarme a seguir mejorándola.":
@@ -84,8 +164,8 @@ export const english: Record<string, string> = {
   Autoguardado: "Autosave",
   "Procesamiento local": "Processed locally",
   Cerrar: "Close",
-  "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT.":
-    "OCR reads text from a photo or scan so you can copy it or save it as a TXT file.",
+  "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT o Word.":
+    "OCR reads text from a photo or scan so you can copy it or save it as TXT or Word.",
   "¿Cerrar el documento?": "Close this document?",
   Volver: "Go back",
   "Cómo usar Papira": "How to use Papira",
@@ -374,14 +454,14 @@ export const english: Record<string, string> = {
   "Para copiar palabras de una foto, usa Reconocer texto. Convertirla en una página conserva la imagen.":
     "Use Recognize text to copy words from a photo. Converting a photo to a PDF preserves it as an image.",
   "Extraer texto con OCR": "Extract text with OCR",
-  "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT. Papira reconoce español en tu dispositivo.":
-    "Turn a photo or a scanned page into text you can copy, correct and save as TXT. Papira recognizes Spanish on your device.",
+  "Convierte una foto o una página escaneada en texto que puedes copiar, corregir y guardar como TXT o Word. Papira reconoce español en tu dispositivo.":
+    "Turn a photo or a scanned page into text you can copy, correct and save as TXT or Word. Papira recognizes Spanish on your device.",
   "Abrir PDF o imagen": "Open PDF or image",
   "Elige una imagen o un PDF escaneado.": "Choose an image or a scanned PDF.",
   "Espera a que Papira lea la página y corrige las palabras que haga falta.":
     "Let Papira read the page, then correct any errors.",
-  "Copia el resultado o pulsa Guardar TXT antes de cerrar.":
-    "Copy the result or choose Save TXT before closing.",
+  "Copia el resultado o guárdalo como TXT o Word antes de cerrar.":
+    "Copy the result or save it as TXT or Word before closing.",
   "OCR significa reconocimiento óptico de caracteres. Por ejemplo, puedes copiar el número de una boleta fotografiada. Para leer otra página, selecciónala y pulsa OCR de nuevo. El texto se guarda por separado.":
     "OCR stands for optical character recognition. You can use it to copy a receipt number from a photo. Select another page and choose OCR to read it. The text is saved separately.",
   "Editar un PDF": "Edit a PDF",

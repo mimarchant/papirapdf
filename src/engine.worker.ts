@@ -1,3 +1,4 @@
+import { pdfToWord, textToWord } from "./word";
 import { createComparison } from "./compare";
 import { expose, transfer } from "comlink";
 import {
@@ -32,8 +33,22 @@ const engine = {
     return transfer(result, [result.png.buffer]);
   },
   replaceText,
-  export(sources: Source[], items: Page[], options: Settings, png: boolean) {
-    const bytes = exportPdf(sources, items, options);
+  word(sources: Source[], items: Page[]) {
+    const result = pdfToWord(exportPdf(sources, items, false));
+    return transfer(result, [result.buffer]);
+  },
+  wordFromText(text: string) {
+    const result = textToWord(text);
+    return transfer(result, [result.buffer]);
+  },
+  export(
+    sources: Source[],
+    items: Page[],
+    options: Settings,
+    png: boolean,
+    password?: string,
+  ) {
+    const bytes = exportPdf(sources, items, options, password);
     const result = png
       ? preview(source(bytes), { index: 0, marks: [] }, 2400, false).png
       : bytes;

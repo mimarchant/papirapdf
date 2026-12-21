@@ -319,12 +319,22 @@ export function exportPdf(
   sources: Source[],
   items: Page[],
   optimize: boolean | Settings,
+  password?: string,
 ) {
   if (!items.length) throw Error("Selecciona al menos una página.");
   const opts: Settings =
     typeof optimize === "boolean"
       ? { ...defaults, compression: optimize ? "optimized" : "normal" }
       : optimize;
+  if (
+    password !== undefined &&
+    (!password.trim() ||
+      /[\u0000-\u001f]/.test(password) ||
+      new TextEncoder().encode(password).length > 127)
+  )
+    throw Error(
+      "Usa una contraseña de hasta 127 bytes, sin caracteres de control ni solo espacios.",
+    );
   const doc = new mu.PDFDocument(sources[0].bytes);
   const extra = new Map<number, PDFDocument>(),
     order = [];
@@ -384,13 +394,47 @@ export function exportPdf(
         page.destroy();
       }
     }
-    const buf = doc.saveToBuffer(
+    const options =
       opts.compression !== "normal"
-        ? "garbage=4,compress,compress-images,compress-fonts"
-        : "garbage=2,compress",
-    );
+        ? {
+            garbage: 4,
+            compress: true,
+            "compress-images": true,
+            "compress-fonts": true,
+          }
+        : { garbage: 2, compress: true };
+    // Structured options keep punctuation in the password out of the option syntax.
+    let buf;
     try {
-      return buf.asUint8Array().slice();
+      buf = doc.saveToBuffer(
+        password === undefined
+          ? options
+          : {
+              ...options,
+              encrypt: "aes-256",
+              "user-password": password,
+              "owner-password": password,
+            },
+      );
+    } catch (e) {
+      if (password !== undefined)
+        throw Error("No se pudo proteger el PDF. Prueba con otra contraseña.");
+      throw e;
+    }
+    try {
+      const bytes = buf.asUint8Array().slice();
+      if (password !== undefined) {
+        const check = new mu.PDFDocument(bytes);
+        try {
+          if (!check.needsPassword() || !check.authenticatePassword(password))
+            throw Error(
+              "No se pudo proteger el PDF. Prueba con otra contraseña.",
+            );
+        } finally {
+          check.destroy();
+        }
+      }
+      return bytes;
     } finally {
       buf.destroy();
     }

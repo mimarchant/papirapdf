@@ -1,3 +1,5 @@
+import mu from "mupdf";
+import archive from "zlibjs/bin/unzip.min.js";
 import { supportLinks } from "../src/support.ts";
 import { formFixture } from "./form-fixture.js";
 import { test } from "node:test";
@@ -136,6 +138,14 @@ test("Spanish OCR reads a local image", async (t) => {
   await page.getByLabel("Texto reconocido").waitFor({ state: "visible" });
   const text = await page.getByLabel("Texto reconocido").inputValue();
   assert.match(text, /123/);
+  await page.getByLabel("Texto reconocido").fill("Revisión de Ñuble");
+  const word = await downloaded(page, "Guardar Word");
+  assert.match(
+    new TextDecoder().decode(
+      new archive.Zlib.Unzip(word.bytes).decompress("word/document.xml"),
+    ),
+    /Revisión de Ñuble/,
+  );
   if (!offline) assert.ok(requests.some(isOCR));
 });
 
@@ -254,7 +264,7 @@ if (!offline) {
     const links = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
       (m) => new URL(m[1]),
     );
-    assert.equal(links.length, 11);
+    assert.equal(links.length, 14);
     assert.ok(
       (await get("/robots.txt")).includes(links[0].origin + "/sitemap.xml"),
     );
@@ -679,4 +689,166 @@ test("support is opt-in, bilingual and never required to download", async (t) =>
     await save();
   }
   assert.equal(await invite.count(), 0);
+});
+
+async function downloaded(page, name) {
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name, exact: true }).click();
+  const file = await event;
+  return {
+    name: file.suggestedFilename(),
+    bytes: new Uint8Array(await readFile(await file.path())),
+  };
+}
+test("protected PDF export checks confirmation and clears both secrets between downloads", async (t) => {
+  const { page } = await openApp(t);
+  const choose = page.waitForEvent("filechooser");
+  await page.getByText("Proteger PDF", { exact: true }).click();
+  await (
+    await choose
+  ).setFiles({
+    name: "viaje.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(demo()),
+  });
+  const password = "Otoño con lluvia, 2026!";
+  await page.getByLabel("Contraseña de apertura").fill(password);
+  await page.getByLabel("Repetir contraseña").fill("otra");
+  await page.getByRole("button", { name: "Guardar copia" }).click();
+  await page.getByText("Las contraseñas no coinciden.").waitFor();
+  await page.getByLabel("Repetir contraseña").fill(password);
+  const out = await downloaded(page, "Guardar copia");
+  assert.equal(out.name, "viaje-protegido.pdf");
+  const pdf = new mu.PDFDocument(out.bytes);
+  assert.ok(pdf.needsPassword());
+  assert.ok(pdf.authenticatePassword(password));
+  assert.equal(pdf.countPages(), 3);
+  pdf.destroy();
+  await page.getByRole("button", { name: "Descargar", exact: true }).click();
+  const check = page.getByRole("checkbox", { name: "Proteger con contraseña" });
+  assert.equal(await check.isChecked(), false);
+  await check.check();
+  for (const label of ["Contraseña de apertura", "Repetir contraseña"])
+    assert.equal(await page.getByLabel(label).inputValue(), "");
+});
+
+test("Word export contains text edited in the browser and the original photo", async (t) => {
+  const { page } = await openApp(t);
+  await page.getByText("Ver ejemplo", { exact: true }).click();
+  await page.getByTitle("Patagonia", { exact: true }).click();
+  await page.locator(".surface textarea").fill("Ñuble & Sur");
+  await page.keyboard.press("Enter");
+  await page.getByTitle("Ñuble & Sur", { exact: true }).waitFor();
+  await page.keyboard.press("Control+s");
+  await page.locator("dialog[open] select").first().selectOption("word");
+  const file = await downloaded(page, "Guardar Word");
+  assert.equal(file.name, "Patagonia.docx");
+  const body = new TextDecoder().decode(
+    new archive.Zlib.Unzip(file.bytes).decompress("word/document.xml"),
+  );
+  assert.match(body, /Ñuble &amp; Sur/);
+  assert.match(body, /<w:drawing>/);
+});
+
+test("scanner captures two pages, crops, rotates and releases camera tracks", async (t) => {
+  const { page } = await openApp(t);
+  await page.setViewportSize({ width: 360, height: 750 });
+  await page.evaluate(() => {
+    window.testTracks = [];
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        async getUserMedia({ audio }) {
+          if (audio) throw new Error("Unexpected microphone request");
+          const canvas = document.createElement("canvas");
+          canvas.width = 420;
+          canvas.height = 280;
+          const stream = canvas.captureStream(12);
+          const track = stream.getVideoTracks()[0];
+          window.testTracks.push(track);
+          const ctx = canvas.getContext("2d");
+          const timer = setInterval(() => {
+            if (track.readyState === "ended") return clearInterval(timer);
+            ctx.fillStyle = "orange";
+            ctx.fillRect(0, 0, 420, 280);
+            ctx.fillStyle = "black";
+            ctx.fillText("Papira", 150, 100);
+          }, 60);
+          return stream;
+        },
+      },
+    });
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByText("Escanear con cámara", { exact: true }).first().click();
+  await button("Capturar").click();
+  await button("Grises").click();
+  await button("Esquina superior izquierda").press("ArrowRight");
+  await button("Girar").click();
+  assert.deepEqual(
+    await page.evaluate(() => window.testTracks.map((t) => t.readyState)),
+    ["ended"],
+  );
+  await button("Otra página").click();
+  await button("Capturar").click();
+  await button("Usar páginas (2)").click();
+  await button("Descargar").click();
+  const { bytes } = await downloaded(page, "Guardar copia");
+  const src = source(bytes);
+  assert.equal(src.count, 2);
+  const first = preview(src, { index: 0, marks: [] }, 160, false);
+  assert.ok(first.width < first.height && first.height < 420);
+  assert.deepEqual(
+    await page.evaluate(() => window.testTracks.map((t) => t.readyState)),
+    ["ended", "ended"],
+  );
+});
+test("scanner works with a local photo when camera permission is denied", async (t) => {
+  const { page } = await openApp(t);
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        getUserMedia: async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await page.getByText("Scan with camera", { exact: true }).first().click();
+  await page.getByText(/Camera unavailable/).waitFor();
+  await page.locator("dialog[open] input[type=file]").setInputFiles({
+    name: "test.jpg",
+    mimeType: "image/jpeg",
+    buffer: await readFile(new URL("../public/papira.jpg", import.meta.url)),
+  });
+  await page.getByRole("button", { name: "Use pages (1)" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).waitFor();
+});
+
+test("camera permission resolving after dismissal releases the stream without opening a file", async (t) => {
+  const { page, requests } = await openApp(t);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: {
+        getUserMedia: () =>
+          new Promise((resolve) => {
+            window.grantCamera = () => {
+              const stream = document.createElement("canvas").captureStream();
+              window.lateTrack = stream.getVideoTracks()[0];
+              resolve(stream);
+            };
+          }),
+      },
+    });
+  });
+  await page.getByText("Escanear con cámara", { exact: true }).first().click();
+  await page
+    .getByRole("dialog", { name: "Escanear con cámara" })
+    .getByRole("button", { name: "Cerrar" })
+    .click();
+  await page.evaluate(() => window.grantCamera());
+  await page.waitForFunction(() => window.lateTrack.readyState === "ended");
+  assert.equal(requests.some(isPDF), false);
+  assert.equal(await page.locator("dialog[open]").count(), 0);
 });

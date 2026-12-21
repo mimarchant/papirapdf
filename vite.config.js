@@ -52,7 +52,8 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ["**/*.traineddata.gz"],
     plugins: [
       localEngine(),
-      vue(),
+      // Use the same scoped CSS IDs in the prerender server and the client build.
+      vue({ features: { componentIdGenerator: "filepath" } }),
       offline && viteSingleFile(),
       {
         name: "papira-icon",

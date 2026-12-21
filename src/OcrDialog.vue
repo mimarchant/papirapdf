@@ -6,6 +6,7 @@ import type { createWorker } from "tesseract.js";
 import workerUrl from "tesseract.js/dist/worker.min.js?url";
 import coreUrl from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
 import spanish from "@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz?url";
+import { downloadFile, wordType } from "./download";
 import { engine } from "./engine";
 import { useDocument } from "./document";
 import { defaults, message } from "./model";
@@ -101,6 +102,17 @@ async function open() {
     }
   }
 }
+async function saveWord() {
+  const id = job;
+  const file =
+    doc.title.replace(/\.pdf$/i, "") + "-OCR-" + (doc.index + 1) + ".docx";
+  try {
+    const bytes = await engine.wordFromText(result.value);
+    if (job === id) downloadFile(bytes, file, wordType);
+  } catch (e) {
+    if (job === id) error.value = message(e);
+  }
+}
 function save() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -130,19 +142,33 @@ defineExpose({ open });
       }}
     </p>
     <p v-if="error" class="error">{{ t(error) }}</p>
-    <p v-else-if="status" role="status">{{ t(status) }}</p>
-    <template v-else>
+    <p v-if="status" role="status">{{ t(status) }}</p>
+    <template v-else-if="result || !error">
       <textarea
         :aria-label="t('Texto reconocido')"
         v-model="result"
         rows="11"
-      /><button :disabled="!result.trim()" @click="save" class="primary">
-        <Download />{{ t("Guardar TXT") }}
-      </button></template
+      />
+      <div class="actions">
+        <button :disabled="!result.trim()" @click="save" class="border">
+          <Download />{{ t("Guardar TXT") }}</button
+        ><button :disabled="!result.trim()" @click="saveWord" class="primary">
+          <Download />{{ t("Guardar Word") }}
+        </button>
+      </div></template
     >
   </dialog>
 </template>
 <style scoped>
+.actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.actions button {
+  flex: 1 0 auto;
+  width: auto;
+  margin-top: 0;
+}
 textarea {
   width: 100%;
   padding: 12px;

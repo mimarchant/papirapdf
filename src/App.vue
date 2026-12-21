@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScanDialog from "./ScanDialog.vue";
 import CompareDialog from "./CompareDialog.vue";
 import SupportPanel from "./SupportPanel.vue";
 import { supportLinks } from "./support";
@@ -21,6 +22,7 @@ import {
 } from "vue";
 import {
   Search,
+  Camera,
   CircleHelp,
   Coffee,
   History,
@@ -102,6 +104,7 @@ const providers = webBuild
       sponsors: import.meta.env.VITE_GITHUB_SPONSORS_URL,
     })
   : [];
+const scanner = ref<InstanceType<typeof ScanDialog>>();
 const exporting = ref<InstanceType<typeof ExportDialog>>(),
   ocr = ref<InstanceType<typeof OcrDialog>>();
 const err = ref(""),
@@ -284,7 +287,8 @@ async function open(files: (File | "demo")[]) {
     pending.value = "edit";
     await nextTick();
     if (id === "ocr") ocr.value?.open();
-    if (["compress", "watermark", "number"].includes(id)) exportMenu(id);
+    if (["compress", "watermark", "number", "word", "protect"].includes(id))
+      exportMenu(id);
     if (id === "split") exportMenu("range");
     if (id === "replace") openSearch();
     if (id === "sign") action("sign");
@@ -731,6 +735,11 @@ function toast(text: string) {
 }
 function pick(id: string) {
   if (!finishEdit()) return;
+  if (id === "scan") {
+    pending.value = "edit";
+    scanner.value?.open();
+    return;
+  }
   pending.value = id;
   pdfInput.value!.accept =
     id === "photos"
@@ -1119,6 +1128,9 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         <button class="border" @click="pick('merge')">
           <FilePlus2 />{{ t("Unir PDF") }}
         </button>
+        <button class="border" @click="pick('scan')">
+          <Camera />{{ t("Escanear") }}
+        </button>
       </aside>
       <div class="stage">
         <button
@@ -1451,6 +1463,14 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       <button
         @click="
           more?.close();
+          pick('scan');
+        "
+      >
+        <Camera />{{ t("Escanear") }}
+      </button>
+      <button
+        @click="
+          more?.close();
           finishEdit() && comparison?.open(true);
         "
       >
@@ -1488,7 +1508,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     <p>
       {{
         t(
-          "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT.",
+          "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT o Word.",
         )
       }}
     </p>
@@ -1593,6 +1613,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       }}
     </p>
   </dialog>
+  <ScanDialog ref="scanner" @scanned="open" />
   <CompareDialog ref="comparison" />
   <SignatureDialog ref="signatureDialog" @insert="placeImage($event, true)" />
   <FormDialog ref="formDialog" />
