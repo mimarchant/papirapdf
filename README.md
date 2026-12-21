@@ -100,7 +100,11 @@ En Cloudflare Workers con recursos estáticos, `public/_headers` define un año 
 
 ## Aportes voluntarios
 
-Para activar **Invítame un café** en la web, define al menos una variable de compilación en Cloudflare o en `.env.local` para desarrollo. Usa solo enlaces públicos de tus propias cuentas. Cualquier valor con el prefijo `VITE_` queda visible en la aplicación. Nunca incluyas contraseñas, claves privadas ni tokens de acceso.
+La web muestra **Invítame un café** con [Mercado Pago](https://link.mercadopago.cl/miguemarchant) como única opción predeterminada. PayPal y GitHub Sponsors se muestran solo si configuras sus enlaces. El HTML autónomo omite los aportes.
+
+Para cambiar el destinatario o añadir otra opción, define las variables de compilación en Cloudflare o en `.env.local` para desarrollo. Para quitar Mercado Pago, define `VITE_MERCADO_PAGO_URL` con un valor vacío (`VITE_MERCADO_PAGO_URL=`). Si omites la variable, se usa el enlace de Papira definido en `src/support.ts`.
+
+Usa solo enlaces públicos de tus propias cuentas. Cualquier valor con el prefijo `VITE_` queda visible en la aplicación. Nunca incluyas contraseñas, claves privadas ni tokens de acceso.
 
 | Variable | Enlace HTTPS |
 | --- | --- |
@@ -110,7 +114,7 @@ Para activar **Invítame un café** en la web, define al menos una variable de c
 
 Vuelve a ejecutar `npm run build` después de modificar los enlaces. Las variables deben estar disponibles durante la compilación, incluido el paso de generación de páginas estáticas. Verifica el destinatario de cada enlace antes de publicar. El editor revisa el formato y el dominio, pero desconoce el titular y el estado de la cuenta.
 
-Cada opción es independiente. Si ninguna está configurada correctamente, el botón queda oculto. El HTML autónomo siempre omite los aportes. En la web, se puede abrir el panel desde el encabezado o desde **Más** en el editor móvil. Al iniciar una descarga de PDF o PNG con conexión, aparece una invitación que se puede cerrar. Se muestra como máximo una vez por carga de la aplicación y se omite si ya abriste el panel.
+Cada opción es independiente. Si ninguna está configurada correctamente, el botón queda oculto. En la web, se puede abrir el panel desde el encabezado o desde **Más** en el editor móvil. Al iniciar una descarga de PDF o PNG con conexión, aparece una invitación que se puede cerrar. Se muestra como máximo una vez por carga de la aplicación y se omite si ya abriste el panel.
 
 Los proveedores se abren en otra pestaña solo al elegirlos. Papira no carga scripts de pago ni comparte el documento o el nombre del archivo.
 

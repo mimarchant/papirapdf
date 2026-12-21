@@ -9,7 +9,7 @@ export function supportLinks(config: SupportConfig) {
     {
       name: "Mercado Pago",
       detail: "Chile · CLP",
-      url: config.mercadoPago,
+      url: config.mercadoPago ?? "https://link.mercadopago.cl/miguemarchant",
       accepts: ({ hostname, pathname }: URL) =>
         ["mpago.la", "link.mercadopago.cl"].includes(hostname) ||
         (["mercadopago.cl", "www.mercadopago.cl"].includes(hostname) &&

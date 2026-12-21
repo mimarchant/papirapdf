@@ -2,8 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { supportLinks } from "../src/support.ts";
 
-test("support is opt-in and providers are independent", () => {
-  assert.deepEqual(supportLinks({}), []);
+test("Papira offers only Mercado Pago by default and accepts an explicit opt-out", () => {
+  assert.deepEqual(supportLinks({}), [
+    {
+      name: "Mercado Pago",
+      detail: "Chile · CLP",
+      href: "https://link.mercadopago.cl/miguemarchant",
+    },
+  ]);
+  assert.deepEqual(supportLinks({ mercadoPago: "" }), []);
+});
+
+test("support providers can be overridden independently", () => {
   const paypal = "https://paypal.me/PapiraExample";
   const mercadoPago = "https://mpago.la/example";
   const sponsors = "https://github.com/sponsors/PapiraExample";
@@ -35,7 +45,7 @@ test("support links reject unrelated domains, credentials and insecure URLs", ()
     "https://paypal.me:1234/example",
     "https://www.paypal.com/other",
   ])
-    assert.deepEqual(supportLinks({ paypal }), []);
+    assert.deepEqual(supportLinks({ paypal, mercadoPago: "" }), []);
   assert.deepEqual(
     supportLinks({
       mercadoPago: "https://mpago.la.example.com/name",
