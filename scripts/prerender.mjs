@@ -2,7 +2,8 @@ import { createServer } from "vite";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createPinia } from "pinia";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, mkdir, readFile, writeFile } from "node:fs/promises";
 
 const origin = "https://papirapdf.mimarchtt.workers.dev";
 const template = await readFile("dist/index.html", "utf8");
@@ -96,6 +97,10 @@ try {
       createSSRApp(App, { landing }).use(createPinia()),
     );
     const out = template
+      .replace(
+        "</head>",
+        '<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#faf9f4"></head>',
+      )
       .replace(/<title>.*?<\/title>/, () => metadata(landing, url))
       .replace(
         '<div id="app"></div>',
@@ -117,6 +122,34 @@ ${urls.map((url) => "  <url><loc>" + url + "</loc></url>").join("\n")}
   await writeFile(
     "dist/robots.txt",
     `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+  );
+  const files = [
+    ...urls.map((url) => new URL(url).pathname),
+    "/manifest.webmanifest",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/favicon.svg",
+    ...(await readdir("dist/assets")).sort().map((file) => "/assets/" + file),
+  ];
+  const worker = await readFile("scripts/sw.js", "utf8");
+  const hash = createHash("sha256").update(worker);
+  for (const path of files)
+    hash
+      .update(path)
+      .update(
+        await readFile(
+          "dist" + path + (path.endsWith("/") ? "index.html" : ""),
+        ),
+      );
+  const version = hash.digest("hex").slice(0, 16);
+  await writeFile(
+    "dist/sw.js",
+    "const version=" +
+      JSON.stringify(version) +
+      ",files=" +
+      JSON.stringify(files) +
+      ";\n" +
+      worker,
   );
   console.log("Papira · " + urls.length + " páginas estáticas");
 } finally {

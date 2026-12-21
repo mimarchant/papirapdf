@@ -120,6 +120,15 @@ async function download() {
           al pie</label
         >
       </template>
+      <p
+        v-if="
+          mode !== 'png' &&
+          doc.pages.some((p) => p.source !== 0 && p.answers?.length)
+        "
+      >
+        Las respuestas de los PDF añadidos quedan fijas en la copia. Podrás
+        leerlas, pero ya no serán campos editables.
+      </p>
       <p class="error" v-if="rangeError">{{ rangeError }}</p>
       <button class="primary" @click="download">
         <Download />{{ saving ? "Preparando…" : "Guardar copia" }}

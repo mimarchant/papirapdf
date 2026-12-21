@@ -2,6 +2,7 @@
 import { draftLabel, readDraft, writeDraft, deleteDraft } from "./draft";
 import { dragGroup, resizeImage } from "./geometry";
 import { artwork } from "./art";
+import InstallApp from "./InstallApp.vue";
 import Welcome from "./Welcome.vue";
 import Thumbnail from "./Thumbnail.vue";
 import {
@@ -45,6 +46,8 @@ import {
   PanelLeft,
   Square,
   Ellipsis,
+  ListChecks,
+  ScanText,
 } from "@lucide/vue";
 import { engine, measure, prepareEngine } from "./engine";
 import { useDocument } from "./document";
@@ -63,11 +66,20 @@ import {
   type TextMark,
   type Source,
 } from "./model";
+import FormDialog from "./FormDialog.vue";
+import SignatureDialog from "./SignatureDialog.vue";
 import ExportDialog from "./ExportDialog.vue";
 import OcrDialog from "./OcrDialog.vue";
-import { ScanText } from "@lucide/vue";
+
 import type { ToolPage } from "./tools";
 defineProps<{ landing?: ToolPage }>();
+const webBuild = import.meta.env.MODE !== "offline";
+const formDialog = ref<InstanceType<typeof FormDialog>>();
+const signatureDialog = ref<InstanceType<typeof SignatureDialog>>();
+function openFields(i = 0) {
+  if (!render.value || !finishEdit()) return;
+  formDialog.value?.open(render.value.fields, i);
+}
 const more = ref<HTMLDialogElement>();
 const store = useDocument();
 const { sources, history, future, pages, index, page, title } =
@@ -127,7 +139,7 @@ const tips: Record<string, string> = {
   image: "Arrastra la imagen para moverla.",
   highlight: "Arrastra para resaltar una zona.",
   ink: "Dibuja sobre la página.",
-  sign: "Firma a mano sobre la página.",
+  sign: "Dibuja en la página o abre Mis firmas para crear una firma que puedas volver a usar.",
 };
 const visibleLines = computed(
   () =>
@@ -413,7 +425,7 @@ function point(e: { clientX: number; clientY: number }): Point {
     Math.max(0, Math.min(1, b)) * render.value!.height,
   ];
 }
-function box(m: Mark | Line) {
+function box(m: Mark | Line | { box: number[] }) {
   const { width, height } = render.value!;
   const [x, y, r, b] =
     "box" in m
@@ -451,6 +463,10 @@ async function addImage(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   input.value = "";
+  await placeImage(file);
+}
+async function placeImage(file: Blob, signature = false) {
+  const target = page.value.key;
   try {
     const bitmap = await createImageBitmap(file);
     const s = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
@@ -465,6 +481,7 @@ async function addImage(e: Event) {
       canvas.toBlob(resolve),
     );
     const bytes = new Uint8Array(await blob!.arrayBuffer());
+    if (page.value?.key !== target || !render.value) return;
     const factor = Math.min(
       (render.value!.width * 0.32) / canvas.width,
       (render.value!.height * 0.32) / canvas.height,
@@ -474,13 +491,14 @@ async function addImage(e: Event) {
       [x, y] = center();
     const m = constrain({
       type: "image",
+      signature,
       bytes,
       w,
       h,
       x: x - w / 2,
       y: y - h / 2,
     });
-    marks([...page.value.marks, m], "Insertar imagen");
+    marks([...page.value.marks, m], signature ? "Firmar" : "Insertar imagen");
     tool.value = "edit";
     picked.value = page.value.marks.length - 1;
     selected.value = [picked.value];
@@ -931,6 +949,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       <button class="navlink" @click="demoClick">Ver ejemplo</button>
       <a class="navlink jump-tools" href="#tools">Herramientas</a>
     </template>
+    <InstallApp v-if="webBuild" :hidden="!!page" />
     <button
       class="theme"
       :title="dark ? 'Modo claro' : 'Modo oscuro'"
@@ -1068,6 +1087,21 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
         </button>
       </aside>
       <div class="stage">
+        <button
+          v-if="tool === 'sign'"
+          class="form-strip"
+          :disabled="!render"
+          @click="signatureDialog?.open()"
+        >
+          <Signature />Crear o usar firma guardada
+        </button>
+        <button
+          v-else-if="render?.fields.length && tool === 'edit' && !edit"
+          class="form-strip"
+          @click="openFields()"
+        >
+          <ListChecks />Rellenar formulario · Página {{ index + 1 }}
+        </button>
         <div class="workspace" ref="workspace">
           <div class="pad" v-if="render">
             <div class="sheet" :style="sheetStyle">
@@ -1098,12 +1132,31 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
                       show({ ...l, type: 'text', original: l, w: 0, h: 0 })
                     "
                   ></button>
+                  <button
+                    v-for="(field, i) in render.fields"
+                    :key="'field' + i"
+                    class="form-field"
+                    :style="box(field)"
+                    :title="
+                      'Rellenar ' +
+                      field.label +
+                      (field.kind === 'radio' ? ' · ' + field.option : '')
+                    "
+                    @pointerdown.stop
+                    @click="openFields(i)"
+                  />
                   <template v-for="(m, i) in page.marks" :key="'a' + i">
                     <button
                       v-if="m.type === 'image' || (m.type === 'text' && m.text)"
                       class="hit added"
                       :class="{ selected: selected.includes(i) }"
-                      :title="m.type === 'text' ? m.text : 'Imagen'"
+                      :title="
+                        m.type === 'text'
+                          ? m.text
+                          : m.signature
+                            ? 'Firma'
+                            : 'Imagen'
+                      "
                       :style="box(m)"
                       @pointerdown.stop="begin($event, i)"
                       @click.stop="
@@ -1257,11 +1310,18 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
             </button>
           </div>
           <div class="propBlock" v-else-if="selection?.type === 'image'">
-            <h4>Imagen</h4>
+            <h4>{{ selection.signature ? "Firma" : "Imagen" }}</h4>
             <p>Arrastra la imagen para moverla.</p>
             <button title="Reducir" @click="changeImage(0.8)"><Minus /></button
             ><button title="Ampliar" @click="changeImage(1.2)"><Plus /></button
-            ><button title="Eliminar imagen" @click="removeMark(picked)">
+            ><button
+              :title="
+                selection.signature
+                  ? 'Eliminar firma de la página'
+                  : 'Eliminar imagen'
+              "
+              @click="removeMark(picked)"
+            >
               <Trash2 />
             </button>
           </div>
@@ -1269,7 +1329,10 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
             <h4>{{ tools.find((a) => a[0] === tool)?.[1] }}</h4>
             <p>
               {{
-                render && !render.lines.length && tool === "edit"
+                render &&
+                !render.fields.length &&
+                !render.lines.length &&
+                tool === "edit"
                   ? "Usa OCR para extraer texto de esta página o añade texto encima."
                   : tips[tool]
               }}
@@ -1404,6 +1467,15 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       tamaño de una imagen. Alt desactiva el ajuste al centro.
     </p>
     <p>
+      <b>Formularios.</b> En Editar, pulsa un campo resaltado o Rellenar
+      formulario. Usa Aplicar cambios para guardar los datos de esa página.
+    </p>
+    <p>
+      <b>Firmas.</b> En Firmar, elige Crear o usar firma guardada. Solo se
+      guarda en este navegador si marcas la casilla. Puedes eliminarla desde Mis
+      firmas.
+    </p>
+    <p>
       <b>Organizar.</b> Abre el panel de páginas para añadir, mover o eliminar
       hojas. Usa Ctrl o ⌘ + Z para deshacer y Ctrl o ⌘ + S para descargar.
     </p>
@@ -1413,6 +1485,8 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
       sin certificado.
     </p>
   </dialog>
+  <SignatureDialog ref="signatureDialog" @insert="placeImage($event, true)" />
+  <FormDialog ref="formDialog" />
   <ExportDialog ref="exporting" />
   <OcrDialog ref="ocr" />
   <dialog ref="search" @cancel="replacing && $event.preventDefault()">

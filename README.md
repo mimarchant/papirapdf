@@ -15,6 +15,26 @@ Abre la [web de Papira](https://papirapdf.mimarchtt.workers.dev/) o genera el ar
 
 En pantallas pequeñas, la barra del editor muestra **Editar**, **Texto** e **Imagen**. Abre **Más** para resaltar, dibujar, firmar, cubrir, reconocer texto o buscar y reemplazar.
 
+## Firmas reutilizables
+
+Abre **Firmar** y pulsa **Crear o usar firma guardada**. Dibuja en el recuadro y pulsa **Insertar firma**. Puedes mover la imagen transparente, cambiarle el tamaño o deshacer la inserción. También puedes seguir dibujando directamente sobre la página.
+
+Para reutilizarla, activa **Guardar en este navegador** y escribe un nombre antes de insertarla. Se conserva en IndexedDB, separada del borrador. En **Mis firmas**, pulsa una firma para insertarla o la papelera y luego **Eliminar** para borrar la copia guardada. Las firmas que ya insertaste siguen en el documento y en las copias exportadas. Cualquiera que use ese perfil del navegador podrá usar las firmas guardadas. Evita guardarlas en equipos compartidos. Esta función añade una imagen sin certificado digital.
+
+## Rellenar formularios
+
+En **Editar**, selecciona un campo resaltado o pulsa **Rellenar formulario**. Cada página muestra sus campos AcroForm compatibles. Se admiten texto de una o varias líneas, casillas, opciones de grupo y listas de selección única. Pulsa **Aplicar cambios** y revisa el PDF antes de descargarlo. Los campos del mismo documento con el mismo nombre comparten el valor. Puedes deshacer, rehacer y recuperar las respuestas con el autoguardado.
+
+El PDF principal conserva los campos interactivos. Al unir documentos, las respuestas de los archivos añadidos se incorporan como contenido fijo. Se omiten campos ocultos, de solo lectura, de contraseña y de firma digital. No se ejecutan cálculos o validaciones JavaScript ni se interpretan formularios XFA dinámicos. En escaneos y plantillas sin campos usa **Texto** o **Firmar**.
+
+## Instalación y modo sin conexión
+
+Abre la web por HTTPS y pulsa **Instalar** en la cabecera. En móvil busca el icono de pantalla con una flecha. Si el navegador ofrece la instalación, confírmala. En iOS, usa **Compartir** y **Añadir a pantalla de inicio** en Safari.
+
+En el mismo menú pulsa **Preparar para usar sin conexión** y espera el aviso de que está listo. Esta descarga opcional de unos 17 MB incluye el motor de PDF, el OCR en español y las guías. Para liberar ese espacio usa **Quitar descarga sin conexión**. La caché incluye únicamente recursos públicos de la aplicación. El navegador puede liberar espacio o borrar el almacenamiento local. Conserva tus PDF descargados por separado.
+
+El proceso de compilación genera el servicio de caché con una lista de recursos y una versión basada en su contenido. Cuando hay una descarga previa, la nueva versión prepara todos los recursos antes de activarse al cerrar las pestañas anteriores. Para comprobarlo en local usa la compilación web con `npm run preview` en localhost. El HTML autónomo funciona sin instalar la PWA.
+
 ## Imágenes, OCR y exportación
 
 - **Imágenes a PDF** crea una página por cada PNG, JPEG o WebP. Puedes ordenarlas con el panel de páginas antes de descargar.
@@ -75,14 +95,14 @@ npm run build:offline
 npm run test:offline
 ```
 
-Puedes omitir la instalación de Chromium si defines `CHROMIUM_PATH` con la ruta de un ejecutable compatible. Las pruebas web inician un servidor local temporal y comprueban que la portada se mantenga por debajo de 500 kB sin comprimir, que no solicite los motores al inicio y que se pueda reintentar una descarga fallida. También comprueban la recuperación de borradores anteriores. Las dos versiones se prueban con edición de texto, historial, recuperación, vista móvil, lectura del PDF descargado y OCR de una imagen generada. Las pruebas del HTML autónomo bloquean el acceso a la red.
+Puedes omitir la instalación de Chromium si defines `CHROMIUM_PATH` con la ruta de un ejecutable compatible. Las pruebas web inician un servidor local temporal y comprueban que la portada se mantenga por debajo de 500 kB sin comprimir, que no solicite los motores al inicio y que se pueda reintentar una descarga fallida. También comprueban la recuperación de borradores anteriores. Las dos versiones se prueban con edición de texto, historial, recuperación, vista móvil, lectura del PDF descargado y OCR de una imagen generada. También se verifican firmas guardadas, edición y exportación de formularios. Las pruebas del HTML autónomo bloquean el acceso a la red. La prueba de la PWA desconecta el navegador después de descargar los recursos, abre el ejemplo y ejecuta el OCR.
 
 ## Alcance
 
 - El motor extrae líneas horizontales y elimina sus caracteres mediante una operación de redacción de MuPDF. Luego escribe texto PDF seleccionable con la fuente y el color indicados. Si la línea combina estilos, se usa un único estilo para el reemplazo.
 - La edición se hace por línea, sin redistribución de párrafos. Una página escaneada sin capa de texto admite OCR y anotaciones. Los fragmentos girados, los textos convertidos en curvas y las fuentes con mapas de caracteres especiales pueden no detectarse correctamente.
 - Papira intenta reutilizar las fuentes simples Type 1 o TrueType con codificación WinAnsi cuando reconoce los caracteres de la sustitución. En otros casos, usa Helvetica, Times o Courier y sus variantes. Admite español y símbolos latinos comunes. Las métricas pueden variar respecto de la tipografía original. Comprueba especialmente columnas, fondos, líneas muy próximas y textos que pueden superponerse.
-- Los PDF cifrados con contraseña no son compatibles. Unir páginas puede perder formularios, enlaces y anotaciones del documento añadido. Una firma dibujada no es una firma criptográfica. Modificar un documento firmado puede invalidar su firma.
+- Los PDF cifrados con contraseña no son compatibles. Unir páginas puede perder enlaces y anotaciones del documento añadido. Una firma dibujada no es una firma criptográfica. Modificar un documento firmado puede invalidar su firma.
 - Cubrir pone un rectángulo blanco. No uses esta aplicación para anonimizar información confidencial ni para certificar su eliminación completa.
 - La edición de documentos muy grandes puede requerir bastante memoria y tiempo.
 

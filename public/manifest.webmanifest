@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Papira · Editor de PDF",
+  "short_name": "Papira",
+  "description": "Edita, firma y rellena documentos PDF en tu dispositivo.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf9f4",
+  "theme_color": "#faf9f4",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

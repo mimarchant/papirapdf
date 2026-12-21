@@ -1,3 +1,4 @@
+import { formFixture } from "./form-fixture.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -297,3 +298,150 @@ if (!offline) {
     assert.equal(requests.some(isOCR), false);
   });
 }
+
+test("AcroForm fields allow editing, undo and export", async (t) => {
+  const { page } = await openApp(t);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Abrir PDF", exact: true }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "formulario.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(formFixture()),
+  });
+  await page.getByTitle("Rellenar Nombre").click();
+  const form = page.getByRole("dialog", { name: "Rellenar formulario" });
+  await form.getByLabel("Nombre").fill("Peña");
+  await form.getByLabel("Acepto").check();
+  await form.getByRole("combobox").selectOption("Perú");
+  await form.getByRole("radio", { name: /PM/ }).check();
+  await form.getByText("Aplicar cambios").click();
+  await form.waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+z");
+  await page.getByTitle("Rellenar Nombre").click();
+  assert.equal(await form.getByLabel("Nombre").inputValue(), "");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Shift+z");
+  await page.getByTitle("Página siguiente").click();
+  await page.getByTitle("Rellenar Notas").click();
+  await form.getByLabel("Notas").fill("Segunda página");
+  await form.getByText("Aplicar cambios").click();
+  await form.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Descargar", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByText("Guardar copia", { exact: true }).click();
+  const pdf = source(await readFile(await (await download).path()));
+  const values = (index) =>
+    Object.fromEntries(
+      preview(pdf, { index, marks: [] }, 280).fields.map((f) => [
+        f.name,
+        f.value,
+      ]),
+    );
+  assert.deepEqual(values(0), {
+    Nombre: "Peña",
+    Acepto: "Yes",
+    País: "Perú",
+    Turno: "PM",
+  });
+  assert.equal(values(1).Notas, "Segunda página");
+});
+
+test("saved signatures are opt-in, reusable and removable separately from the PDF", async (t) => {
+  const { page } = await openApp(t);
+  async function showPad() {
+    await page.getByText("Ver ejemplo", { exact: true }).click();
+    await page.getByRole("button", { name: "Firmar", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Crear o usar firma guardada" })
+      .click();
+  }
+  await showPad();
+  const dialog = page.getByRole("dialog", { name: "Mis firmas" });
+  const save = dialog.getByRole("checkbox");
+  assert.equal(await save.isChecked(), false);
+  const pad = await dialog.locator("canvas").boundingBox();
+  await page.mouse.move(pad.x + 50, pad.y + 54);
+  await page.mouse.down();
+  await page.mouse.move(pad.x + 90, pad.y + 26, { steps: 10 });
+  await page.mouse.move(pad.x + 100, pad.y + 86, { steps: 12 });
+  await page.mouse.move(pad.x + 280, pad.y + 50, { steps: 16 });
+  await page.mouse.up();
+  await save.check();
+  await dialog.getByLabel("Nombre de la firma").fill("Prueba");
+  await dialog.getByText("Guardar e insertar").click();
+  await page.getByTitle("Firma", { exact: true }).waitFor();
+  await page.reload();
+  await showPad();
+  await dialog.getByRole("button", { name: "Insertar Prueba" }).click();
+  await page.getByTitle("Firma", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Firmar", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Crear o usar firma guardada" })
+    .click();
+  await dialog.getByRole("button", { name: "Eliminar Prueba" }).click();
+  await dialog
+    .getByRole("button", { name: "Confirmar eliminación de Prueba" })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Insertar Prueba" })
+    .waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.getByTitle("Firma", { exact: true }).waitFor();
+});
+
+if (!offline)
+  test("PWA loads the editor and OCR with the network disabled and only caches app files", async (t) => {
+    const { page } = await openApp(t);
+    const manifest = await (
+      await page.request.get(new URL("/manifest.webmanifest", url).href)
+    ).json();
+    assert.equal(manifest.display, "standalone");
+    for (const icon of manifest.icons)
+      assert.ok((await page.request.get(new URL(icon.src, url).href)).ok());
+    await page
+      .getByRole("button", { name: "Instalar Papira", exact: true })
+      .first()
+      .click();
+    await page
+      .getByText("Preparar para usar sin conexión", { exact: true })
+      .click();
+    await page.getByText("Listo para usar sin conexión").waitFor();
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.getByText("Ver ejemplo", { exact: true }).click();
+    await page.getByTitle("Patagonia", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "OCR", exact: true }).click();
+    await page.getByLabel("Texto reconocido").waitFor({ timeout: 30000 });
+    assert.match(
+      await page.getByLabel("Texto reconocido").inputValue(),
+      /Puerto Natales/i,
+    );
+    await page.goto(new URL("/firmar-pdf/", url).href);
+    await page.getByRole("heading", { name: "Firmar un PDF a mano" }).waitFor();
+    const paths = await page.evaluate(async () => {
+      const key = (await caches.keys()).find((key) =>
+        key.startsWith("papira-offline-"),
+      );
+      return (await (await caches.open(key)).keys()).map(
+        (r) => new URL(r.url).pathname,
+      );
+    });
+    assert.ok(
+      paths.every(
+        (p) =>
+          p.startsWith("/assets/") ||
+          p.endsWith("/") ||
+          /^\/(icon-\d+.png|manifest.webmanifest|favicon.svg)$/.test(p),
+      ),
+    );
+    await page.context().setOffline(false);
+    await page
+      .getByRole("button", { name: "Instalar Papira", exact: true })
+      .first()
+      .click();
+    await page.getByText("Quitar descarga sin conexión").click();
+    await page.getByText("Preparar para usar sin conexión").waitFor();
+  });
