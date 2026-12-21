@@ -1508,7 +1508,7 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
     <p>
       {{
         t(
-          "OCR reconoce el texto de una foto o un escaneo para que puedas copiarlo o guardarlo como TXT o Word.",
+          "Usa OCR para copiar el texto de una página o crear un PDF completo con texto seleccionable.",
         )
       }}
     </p>
@@ -1617,7 +1617,11 @@ watch(dark, (d) => document.documentElement.classList.toggle("dark", d));
   <CompareDialog ref="comparison" />
   <SignatureDialog ref="signatureDialog" @insert="placeImage($event, true)" />
   <FormDialog ref="formDialog" />
-  <ExportDialog ref="exporting" @download-started="support?.invite()" />
+  <ExportDialog
+    ref="exporting"
+    @searchable="ocr?.open(true)"
+    @download-started="support?.invite()"
+  />
   <OcrDialog ref="ocr" />
   <dialog ref="search" @cancel="replacing && $event.preventDefault()">
     <div class="heading">

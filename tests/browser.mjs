@@ -852,3 +852,139 @@ test("camera permission resolving after dismissal releases the stream without op
   assert.equal(requests.some(isPDF), false);
   assert.equal(await page.locator("dialog[open]").count(), 0);
 });
+
+test("searchable OCR downloads a mixed document with readable scans, blank pages and digital text", async (t) => {
+  const { page } = await openApp(t);
+  const images = await page.evaluate(() =>
+    ["Valdivia 123", "Puerto Montt 456", ""].map((text) => {
+      const c = document.createElement("canvas");
+      c.width = 1200;
+      c.height = 500;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = "black";
+      ctx.font = "bold 64px sans-serif";
+      if (text) {
+        ctx.fillText("Ciudades de Chile", 70, 130);
+        ctx.fillText(text, 70, 275);
+      }
+      return c.toDataURL().split(",")[1];
+    }),
+  );
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByText("Reconocer texto", { exact: true }).click();
+  await (
+    await chooser
+  ).setFiles([
+    ...images.map((data, i) => ({
+      name: "foto" + i + ".png",
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    })),
+    {
+      name: "ejemplo.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from(demo()),
+    },
+  ]);
+  await btn("PDF completo").click();
+  await btn("Crear PDF con texto (6)").click();
+  await btn("Cancelar").click();
+  await btn("Crear PDF con texto (6)").click();
+  await btn("Descargar PDF").waitFor({ timeout: 35000 });
+  const counts = await page.locator("dialog[open] dd").allTextContents();
+  assert.deepEqual(counts, ["2", "3", "1"]);
+  const file = await downloaded(page, "Descargar PDF");
+  assert.equal(file.name, "foto0-OCR.pdf");
+  const pdf = new mu.PDFDocument(file.bytes);
+  try {
+    assert.equal(pdf.countPages(), 6);
+    for (const [index, query] of [
+      [0, "Valdivia 123"],
+      [1, "Puerto Montt 456"],
+      [3, "Patagonia"],
+    ]) {
+      const p = pdf.loadPage(index);
+      const text = p.toStructuredText();
+      try {
+        assert.equal(text.search(query).length, 1, text.asText());
+      } finally {
+        text.destroy();
+        p.destroy();
+      }
+    }
+  } finally {
+    pdf.destroy();
+  }
+  await page.keyboard.press("Escape");
+  await btn("Descargar").waitFor();
+});
+
+test("scanner detects a trapezoid, previews perspective and preserves manual control", async (t) => {
+  const { page } = await openApp(t);
+  await page.setViewportSize({ width: 360, height: 780 });
+  const image = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 700;
+    c.height = 900;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#352a1c";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#fafafa";
+    ctx.beginPath();
+    ctx.moveTo(112, 80);
+    ctx.lineTo(580, 135);
+    ctx.lineTo(645, 833);
+    ctx.lineTo(61, 799);
+    ctx.fill();
+    ctx.fillStyle = "black";
+    ctx.font = "bold 40px sans-serif";
+    ctx.fillText("Papira", 200, 250);
+    return c.toDataURL().split(",")[1];
+  });
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByText("Escanear con cámara", { exact: true }).first().click();
+  await page.locator("dialog[open] input[type=file]").setInputFiles({
+    name: "foto.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(image, "base64"),
+  });
+  await btn("Auto").waitFor();
+  const point = btn("Esquina superior izquierda");
+  const pos = () => point.evaluate((el) => parseFloat(el.style.left));
+  assert.ok(Math.abs((await pos()) - 16) < 1);
+  await btn("Foto completa").click();
+  assert.equal(await pos(), 0);
+  await btn("Auto").click();
+  await point.press("ArrowRight");
+  assert.ok(Math.abs((await pos()) - 17) < 1);
+  await btn("Vista previa").click();
+  await btn("Ajustar bordes").waitFor();
+  assert.equal(await point.isVisible(), false);
+  await btn("Usar páginas (1)").click();
+  await btn("Descargar").click();
+  const { bytes } = await downloaded(page, "Guardar copia");
+  const view = preview(source(bytes), { index: 0, marks: [] }, 200, false);
+  assert.ok(
+    view.width > 510 &&
+      view.width < 550 &&
+      view.height > 690 &&
+      view.height < 740,
+  );
+});
+
+test("English export opens full-document OCR directly", async (t) => {
+  const { page } = await openApp(t);
+  const btn = (name) => page.getByRole("button", { name, exact: true });
+  await btn("Switch to English").click();
+  await btn("Try an example").click();
+  await page.getByTitle("Patagonia", { exact: true }).waitFor();
+  await btn("Download").click();
+  await page.locator("dialog[open] select").first().selectOption("ocr");
+  await btn("Continue with OCR").click();
+  await btn("Create searchable PDF (3)").waitFor();
+  await page.keyboard.press("Escape");
+  await btn("Download").waitFor();
+});

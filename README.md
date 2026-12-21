@@ -65,12 +65,19 @@ Las páginas sin texto se conservan como imágenes. Para obtener texto editable 
 
 Usa **Escanear con cámara** en la portada o **Escanear** en el panel de páginas o en **Más**. El navegador pide acceso a la cámara al iniciar esta herramienta. Si no hay cámara disponible o prefieres no dar permiso, usa **Elegir foto**. La captura en vivo requiere un navegador compatible y un contexto seguro, como HTTPS o localhost.
 
-Recorta arrastrando las esquinas o moviéndolas con las flechas, gira la captura o activa **Grises** para aumentar el contraste. Con **Otra página** puedes seguir capturando y quitar tomas desde sus miniaturas. **Usar páginas** lleva las fotos al editor para ordenarlas y descargarlas como PDF, o las añade al final del documento abierto. La cámara se detiene al revisar una foto, al ocultar la pestaña o al cerrar el panel.
+Papira busca los cuatro bordes al tomar o elegir una foto. Para que los detecte mejor, deja un margen visible alrededor de la hoja y usa un fondo que contraste. Si no encuentra los bordes, conserva la foto completa.
+
+Puedes mover cada esquina con el dedo, el ratón o las flechas del teclado. **Auto** recupera los bordes detectados y **Foto completa** restablece el encuadre. Pulsa **Vista previa** para ver la hoja enderezada y **Ajustar bordes** para retocar el recorte. También puedes girar la foto o activar **Grises** para aumentar el contraste.
+
+Con **Otra página** puedes seguir capturando y quitar tomas desde sus miniaturas. **Usar páginas** lleva las fotos al editor para ordenarlas y descargarlas como PDF, o las añade al final del documento abierto. La cámara se detiene al revisar una foto, al ocultar la pestaña o al cerrar el panel.
 
 ## Imágenes, OCR y exportación
 
 - **Imágenes a PDF** crea una página por cada PNG, JPEG o WebP. Puedes ordenarlas con el panel de páginas antes de descargar.
-- **Reconocer texto** abre un PDF o una imagen. En el editor pulsa **OCR** para leer la página actual en español. Revisa el resultado, cópialo o guárdalo como TXT o Word antes de cerrar el cuadro. La web descarga los recursos de OCR al solicitar el reconocimiento. La versión autónoma los incluye en el HTML. El reconocimiento puede equivocarse, en especial en fotografías borrosas o manuscritos. El escaneo sigue siendo una imagen y el texto reconocido no se incrusta en el PDF.
+- **Reconocer texto** abre un PDF o una imagen. En el editor puedes pulsar **OCR** para leer la página actual en español. Revisa el resultado, corrígelo y guárdalo como TXT o Word. Las correcciones de este cuadro solo se aplican a esos archivos.
+- Para buscar y copiar texto en varias páginas, elige **OCR → PDF completo → Crear PDF con texto**. También puedes entrar desde **Descargar → PDF con texto (OCR) → Continuar con OCR**. Puedes cancelar el proceso y volver a iniciarlo. Al terminar, revisa el resumen y pulsa **Descargar PDF**.
+- La copia `-OCR.pdf` conserva el orden, los giros y las ediciones. Papira añade una capa de texto invisible sobre las palabras reconocidas. Omite las páginas de texto digital sin imágenes y evita superponer palabras sobre las líneas de texto existentes. Conserva las páginas donde no detecta texto.
+- Papira procesa una página a la vez en el dispositivo. La web descarga el motor y el modelo de español al pedir el reconocimiento. El HTML autónomo ya los incluye. Revisa el resultado antes de compartirlo, sobre todo en fotos borrosas, manuscritos o documentos con otros alfabetos.
 - En **Descargar**, puedes añadir una marca de agua centrada y numerar al pie las páginas del PDF según el orden de exportación. Estas opciones solo afectan a la copia descargada.
 - La compresión **Básica** comprime los flujos del PDF. **Optimizada** también busca recursos duplicados. **Alta** intenta recomprimir con JPEG las imágenes RGB grandes compatibles y puede reducir su calidad. El tamaño final depende del contenido.
 

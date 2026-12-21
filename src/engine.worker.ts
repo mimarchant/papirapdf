@@ -1,3 +1,5 @@
+import { createSearchable } from "./searchable";
+import { rectify, type Quad } from "./perspective";
 import { pdfToWord, textToWord } from "./word";
 import { createComparison } from "./compare";
 import { expose, transfer } from "comlink";
@@ -13,11 +15,27 @@ import {
 import type { Page, Source, Settings } from "./model";
 
 const comparison = createComparison();
+const searchable = createSearchable();
 const engine = {
+  beginSearchable: searchable.begin,
+  applySearchable: searchable.apply,
+  closeSearchable: searchable.close,
+  renderSearchable(id: number, index: number) {
+    const image = searchable.render(id, index);
+    return image ? transfer(image, [image.buffer]) : null;
+  },
+  finishSearchable(id: number) {
+    const output = searchable.finish(id);
+    return transfer(output, [output.buffer]);
+  },
   beginComparison: comparison.begin,
   inspectComparison: comparison.inspect,
   closeComparison: comparison.close,
   metrics,
+  straighten(input: ImageData, quad: Quad, gray: boolean) {
+    const result = rectify(input, quad, gray);
+    return transfer(result, [result.data.buffer]);
+  },
   load(bytes: Uint8Array<ArrayBuffer>, kind: "pdf" | "image" | "demo") {
     const src = source(
       kind === "demo"

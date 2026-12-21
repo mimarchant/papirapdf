@@ -6,7 +6,7 @@ import { defaults, encode, message } from "./model";
 import { useDocument } from "./document";
 import { downloadFile, wordType } from "./download";
 import { engine } from "./engine";
-const emit = defineEmits<{ downloadStarted: [] }>();
+const emit = defineEmits<{ downloadStarted: []; searchable: [] }>();
 const doc = useDocument();
 const exporting = ref<HTMLDialogElement>();
 const range = ref(""),
@@ -43,6 +43,11 @@ function open(value = "all") {
 defineExpose({ open });
 async function download() {
   if (saving.value) return;
+  if (mode.value === "ocr") {
+    exporting.value?.close();
+    emit("searchable");
+    return;
+  }
   saving.value = true;
   try {
     let list = doc.pages;
@@ -131,6 +136,7 @@ async function download() {
         }}<select v-model="mode">
           <option value="all">{{ t("Todo el PDF") }}</option>
           <option value="range">{{ t("Páginas seleccionadas (PDF)") }}</option>
+          <option value="ocr">{{ t("PDF con texto (OCR)") }}</option>
           <option value="word">{{ t("Word editable (.docx)") }}</option>
           <option value="png">{{ t("Página actual (PNG)") }}</option>
         </select></label
@@ -138,6 +144,13 @@ async function download() {
       <label v-if="mode === 'range'"
         >{{ t("Páginas") }}<input v-model="range" :placeholder="t('1, 3-5')"
       /></label>
+      <p v-if="mode === 'ocr'">
+        {{
+          t(
+            "Reconoce todas las páginas en español y crea una copia con texto que puedes seleccionar y buscar.",
+          )
+        }}
+      </p>
       <p v-if="mode === 'word'">
         {{
           t(
@@ -221,9 +234,11 @@ async function download() {
         <Download />{{
           saving
             ? t("Preparando…")
-            : mode === "word"
-              ? t("Guardar Word")
-              : t("Guardar copia")
+            : mode === "ocr"
+              ? t("Continuar con OCR")
+              : mode === "word"
+                ? t("Guardar Word")
+                : t("Guardar copia")
         }}
       </button>
     </fieldset>
